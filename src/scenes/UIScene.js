@@ -15,7 +15,7 @@ import { enemyName } from '../data/maps.js';
 export default class UIScene extends Phaser.Scene {
   constructor() { super('UIScene'); }
 
-  // quiet: restarted from the settings (a new Wielkość interfejsu), no welcome text.
+  // quiet: restarted from the settings (a new Wielkość interfejsu) or a continued run, no welcome text.
   init(data) { this.run = data.run; this.quiet = data.quiet; }
 
   create() {

@@ -2,7 +2,7 @@ export const config = {
   // portrait (the default); landscape sizes are in `layouts`. Portrait on a phone taller than 9:16 grows up to maxHeight
   // instead of black bars (systems/layout.js gameHeight); resizeMs: how long the window stays still before it applies.
   game: { width: 720, height: 1280, maxHeight: 1600, resizeMs: 300, background: '#000000' },
-  version: 108, // the step number, shown in the menu's corner as v0.<version>; every step raises it
+  version: 109, // the step number, shown in the menu's corner as v0.<version>; every step raises it
   // critChance: share of hits that crit, critMult: a crit's damage multiplier (passives Goggins and Limp Bizkit add to them).
   // maxHp: 100 until step 72; lower so Gainer, Dokładka and the gym's HP matter more.
   // maxHp 80 -> 100 and invulnMs 500 -> 700 in step 107: playtest runs on the easiest level ended at 1:35 and 5:21.
@@ -383,6 +383,9 @@ export const config = {
     slingshot: { bigDamagePct: 0.05 }, pike: { bigDamagePct: 0.02, maxSteps: 10 },
   },
   run: { durationSec: 600 }, // one stage (config.stages)
+  // The interrupted run kept for the menu's Kontynuuj (systems/runSave.js): a copy every everySec of play, and on every
+  // pause and when the page hides.
+  runSave: { everySec: 5 },
   // Konto (systems/online.js): the Firebase SDK from `sdk` (one pinned version), loaded startDelayMs after the game starts;
   // the progress goes to the cloud uploadDelayMs after the last save write. A nick: nickMin-nickMax letters, digits or _.
   // Wyzwanie dnia (systems/daily.js, DailyScene): one run a day, the same for everyone; the day goes by Polish time
@@ -727,7 +730,7 @@ export const config = {
     menu: { titleY: 120, titleFontSize: 60, proteinGap: 18, top: 360, columnX: 0.5, width: 600, gap: 18, goHeight: 120, goFontSize: 46,
       height: 96, fontSize: 34, betsFontSize: 28, smallHeight: 88, smallFontSize: 28, iconSize: 44, iconPad: 18, hintFontSize: 16,
       quoteSide: false, quoteLeft: 0, quoteGap: 40, bartekHeight: 0, bottom: 100, versionFontSize: 20, versionColor: '#757575',
-      dailyFontSize: 28, privacyFontSize: 22 }, // Siłownia and Wyzwanie dnia side by side at dailyFontSize; "Prywatność" bottom left and the version bottom right, ui.safeEdge in from the corners (`bottom` keeps the quote above them)
+      dailyFontSize: 28, privacyFontSize: 22, noteFontSize: 20, noteColor: '#ffab91' }, // note: the warning under Kontynuuj; Siłownia and Wyzwanie dnia side by side at dailyFontSize; "Prywatność" bottom left and the version bottom right, ui.safeEdge in from the corners (`bottom` keeps the quote above them)
     // Gym: a row per upgrade (icon on the left; name, description, then level pips and the cost on a line under them; the buy
     // button on the right), Bartek with a speech bubble under the rows, the start button at the bottom.
     // x positions are from the row's left edge. popScale/popMs: the newly bought pip pops; floatPx/floatMs: the "-cost" rising.

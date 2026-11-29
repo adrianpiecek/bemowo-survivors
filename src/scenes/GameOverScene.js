@@ -1,5 +1,5 @@
 import { config } from '../config.js';
-import { formatTime, proteinForRun, pressureBonus, save, writeSave } from '../state.js';
+import { formatTime, proteinForRun, pressureBonus, save, writeSave, clearRunSave } from '../state.js';
 import { stopMusic } from '../systems/audio.js';
 import { weapons } from '../data/weapons.js';
 import { passives } from '../data/passives.js';
@@ -21,6 +21,7 @@ export default class GameOverScene extends Phaser.Scene {
     this.run = data.run;
     this.won = data.won;
     this.quit = data.quit ?? false; // "Wyjdź do menu" in the pause
+    clearRunSave(); // the run is over: nothing to continue
     this.earned = proteinForRun(this.run, this.won) + this.run.coinProtein;
     save.protein += this.earned;
     save.runsPlayed += 1;
@@ -59,7 +60,8 @@ export default class GameOverScene extends Phaser.Scene {
     this.newEvolutions = weapons.map((d) => d.evolution).filter((e) => e && r.evolutions.includes(e.id) && !save.evolutions.includes(e.id));
     for (const e of this.newEvolutions) save.evolutions.push(e.id);
     writeSave(save);
-    sendRunStats(r, this.won, this.quit, this.earned);
+    // A continued run (systems/runSave.js) began again on an empty street: not in the balance statistics.
+    if (!r.resumed) sendRunStats(r, this.won, this.quit, this.earned);
     stopMusic();
   }
 
@@ -130,8 +132,9 @@ export default class GameOverScene extends Phaser.Scene {
     row('Wynik', Math.round(r.score).toLocaleString('pl-PL'), go.headerColor);
     // Wyniki: a new personal best goes to the leaderboard (signed in with a nick); its place shows on the Wynik row.
     const record = this.add.text(cx, y - go.rowHeight, '', font(go.fontSize, { fontStyle: 'bold', color: go.headerColor })).setOrigin(0.5, 0);
-    // Wyzwanie dnia goes to the day's table only (its conditions are not the player's own).
-    if (r.daily) submitDaily(r).then((rank) => { if (rank && record.active) record.setText(`Wyzwanie dnia: ${rank}. miejsce`); });
+    // Wyzwanie dnia goes to the day's table only (its conditions are not the player's own). A continued run goes to none.
+    if (r.resumed) record.setText('Kontynuacja: bez tabeli');
+    else if (r.daily) submitDaily(r).then((rank) => { if (rank && record.active) record.setText(`Wyzwanie dnia: ${rank}. miejsce`); });
     else submitScore(r).then((res) => { if (res && record.active) record.setText(`Nowy rekord! ${res.rank}. miejsce`); });
     row('DPS', Math.round(r.damageDealt / Math.max(1, r.elapsedMs / 1000)).toLocaleString('pl-PL'));
     row('Białko z rundy', `${fromRun}${bonus ? ` (${bonus})` : ''}`, go.headerColor);

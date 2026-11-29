@@ -146,6 +146,7 @@ export function newRun(gym = true) {
     elitesKilled: 0, // for the plan Obóz elit unlock
     weapons: [], // the weapons Bartek carries: { def, level, ... }, see data/weapons.js
     passives: [], // the passives Bartek carries: { def, level }, see data/passives.js
+    resumed: false, // continued from the menu after an interruption (systems/runSave.js): no leaderboard
   };
 }
 
@@ -242,7 +243,10 @@ export function parseSave(d) {
 // Fails silently: the game keeps running, progress just is not kept.
 // "Nowa gra" in the settings: progress (protein, gym, unlocks, stats, bets) back to a fresh save, the player's own
 // settings (sound, screen) kept. In place, since every module holds this same `save` object.
-export function resetProgress() { replaceProgress(freshSave()); }
+export function resetProgress() {
+  replaceProgress(freshSave());
+  clearRunSave();
+}
 
 // This device's own settings (sound, screen): not progress, so "Nowa gra" and a save from the cloud keep them.
 const DEVICE_KEYS = ['muted', 'musicVolume', 'sfxVolume', 'uiScale', 'menuScale', 'cameraZoom', 'orientation', 'orientationSet', 'shareStats'];
@@ -272,6 +276,33 @@ export function writeSave(s) {
     localStorage.setItem(SAVE_KEY, JSON.stringify({ ...s, version: SAVE_VERSION }));
   } catch { /* storage full or blocked */ }
   for (const fn of saveListeners) fn(s);
+}
+
+// The interrupted run (systems/runSave.js makes and reads it): this device only, never in the cloud. Bump
+// RUN_SAVE_VERSION when an old copy could no longer be read; a copy of another version is thrown away.
+const RUN_KEY = 'bemowo-survivors-run';
+const RUN_SAVE_VERSION = 1;
+
+export function writeRunSave(data) {
+  try {
+    localStorage.setItem(RUN_KEY, JSON.stringify({ ...data, v: RUN_SAVE_VERSION }));
+  } catch { /* storage full or blocked: the run just cannot be continued */ }
+}
+
+// null when there is none or it cannot be read.
+export function loadRunSave() {
+  let d;
+  try {
+    d = JSON.parse(localStorage.getItem(RUN_KEY));
+  } catch { return null; }
+  const r = d?.run, list = (x) => Array.isArray(x);
+  const ok = d?.v === RUN_SAVE_VERSION && r && typeof r.player === 'object' && list(r.weapons) && list(r.passives) && list(r.events)
+    && list(d.bossQueue) && list(d.bosses) && Number.isFinite(d.x) && Number.isFinite(d.y);
+  return ok ? d : null;
+}
+
+export function clearRunSave() {
+  try { localStorage.removeItem(RUN_KEY); } catch { /* blocked storage: nothing was kept */ }
 }
 
 // Bought level of a gym upgrade, clamped so a hand-edited save cannot break the stats.

@@ -48,6 +48,7 @@ src/systems/             wspólne mechaniki: efekty czasowe, orbita, efekty wizu
 src/systems/ui.js        wspólny wygląd UI: font, panele, paski, przyciski
 src/systems/online.js    (od kroku 85) Firebase: logowanie Google, nick, zapis w chmurze
 src/systems/daily.js     (od kroku 100) Wyzwanie dnia: losowanie dnia z ziarna daty
+src/systems/runSave.js   (od kroku 109) zapis przerwanej rundy i jej wznowienie (Kontynuuj w menu)
 src/firebaseConfig.js    (od kroku 85) publiczna konfiguracja projektu Firebase
 src/scenes/BootScene.js
 src/scenes/GameScene.js

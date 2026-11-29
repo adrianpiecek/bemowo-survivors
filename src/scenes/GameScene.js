@@ -1,5 +1,5 @@
 import { config } from '../config.js';
-import { newRun, xpToNextLevel, save, writeSave } from '../state.js';
+import { newRun, xpToNextLevel, save, writeSave, clearRunSave } from '../state.js';
 import { pickups, stagePortal } from '../data/pickups.js';
 import { enemies } from '../data/enemies.js';
 import { updateItems, cloneChoices } from '../data/items.js';
@@ -12,7 +12,8 @@ import { events } from '../data/events.js';
 import { font } from '../systems/ui.js';
 import { evolutionReady } from '../systems/cards.js';
 import { applyBets } from '../data/bets.js';
-import { updateEffects, isEffectActive } from '../systems/effects.js';
+import { updateEffects, isEffectActive, changedFields } from '../systems/effects.js';
+import { saveRun, runFromSave, restoreWeapons, bossQueueFromSave, resumeRun } from '../systems/runSave.js';
 import { updateLeaper } from '../systems/charge.js';
 import { bossHint, updateBossPower } from '../data/bossPowers.js';
 import { playVfx } from '../systems/vfx.js';
@@ -27,28 +28,34 @@ export default class GameScene extends Phaser.Scene {
 
   // data.plan: the training plan id picked in PlanScene (none on the very first run).
   // data.daily: Wyzwanie dnia's day (DailyScene), data.ranked: its run goes to the day's table.
+  // data.resume: the interrupted run from the menu's Kontynuuj (systems/runSave.js), in place of all that.
   create(data = {}) {
-    const daily = data.daily ? { ...dailySetup(data.daily), ranked: !!data.ranked } : null;
-    this.run = newRun(!daily); // no gym in Wyzwanie dnia
-    this.run.daily = daily;
-    this.run.map = daily?.map ?? this.registry.get('map') ?? this.run.map; // the day's map or MapScene's pick
-    // The plan goes after the gym (in newRun) and before any card of the run.
-    const plan = plans.find((p) => p.id === (daily?.plan ?? data.plan));
-    if (plan) {
-      this.run.plan = plan;
-      plan.apply(this.run.player, this.run);
-      this.run.player.hp = this.run.player.maxHp;
+    const snap = data.resume;
+    const daily = !snap && data.daily ? { ...dailySetup(data.daily), ranked: !!data.ranked } : null;
+    const plan = !snap && plans.find((p) => p.id === (daily?.plan ?? data.plan));
+    if (snap) this.run = runFromSave(snap);
+    else {
+      clearRunSave(); // a new run replaces the interrupted one
+      this.run = newRun(!daily); // no gym in Wyzwanie dnia
+      this.run.daily = daily;
+      this.run.map = daily?.map ?? this.registry.get('map') ?? this.run.map; // the day's map or MapScene's pick
+      // The plan goes after the gym (in newRun) and before any card of the run.
+      if (plan) {
+        this.run.plan = plan;
+        plan.apply(this.run.player, this.run);
+        this.run.player.hp = this.run.player.maxHp;
+      }
+      if (daily) applyDailyBet(this.run); // the day's bet instead of the player's
+      else applyBets(this.run); // Zakłady z Unc: enemies, spawn, bosses, pickups, cards
+      applyDifficulty(this.run, daily?.difficulty ?? this.registry.get('difficulty') ?? 1); // the map's level from MapScene
     }
-    if (daily) applyDailyBet(this.run); // the day's bet instead of the player's
-    else applyBets(this.run); // Zakłady z Unc: enemies, spawn, bosses, pickups, cards
-    applyDifficulty(this.run, daily?.difficulty ?? this.registry.get('difficulty') ?? 1); // the map's level from MapScene
     playMusic(this, 'gameplay');
     const { width, height } = this.scale;
     const cam = this.cameras.main;
 
     // The estate (systems/map.js): street blocks and decorations around Bartek, made as he walks.
     const lk = config.look;
-    this.player = this.physics.add.sprite(0, 0, 'bartek');
+    this.player = this.physics.add.sprite(snap?.x ?? 0, snap?.y ?? 0, 'bartek'); // the map is the same around the same spot
     this.playerShadow = this.add.image(0, 0, 'shadow').setDepth(lk.shadowDepth).setAlpha(lk.shadowAlpha);
     this.map = createMap(this);
     this.map.update(0);
@@ -81,31 +88,8 @@ export default class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.bullets, this.enemies, this.onBulletHit, null, this);
 
     this.gems = this.physics.add.group({ defaultKey: 'gem_blue', maxSize: config.pools.gems });
-    // One random starting weapon (debug.startWeapon picks it).
-    const startId = config.debug.startWeapon ?? daily?.weapon ?? Phaser.Utils.Array.GetRandom(config.weapons.start);
-    this.addWeapon(weapons.find((d) => d.id === startId));
-    const debugIds = [].concat(config.debug.giveWeapon ?? []);
-    for (const debugWeapon of weapons.filter((d) => debugIds.includes(d.id) && d.id !== startId)) {
-      if (debugWeapon.unlock && !save.unlocks.includes(debugWeapon.id)) {
-        save.unlocks.push(debugWeapon.id);
-        writeSave(save);
-      }
-      this.addWeapon(debugWeapon);
-    }
-    for (const def of passives.filter((d) => (config.debug.givePassives ?? []).includes(d.id))) {
-      if (def.unlock && !save.unlocks.includes(def.id)) {
-        save.unlocks.push(def.id);
-        writeSave(save);
-      }
-      this.gainPassive(def);
-    }
-    // A plan's starting passive: a set one, or a random unlocked one ('random').
-    if (plan?.passive) {
-      const open = passives.filter((d) => (!d.unlock || save.unlocks.includes(d.id)) && !this.run.passives.some((p) => p.def === d));
-      const random = daily ? passives.find((d) => d.id === daily.passive) : Phaser.Utils.Array.GetRandom(open); // the day's for all
-      const def = plan.passive === 'random' ? random : passives.find((d) => d.id === plan.passive);
-      if (def) this.gainPassive(def);
-    }
+    if (snap) restoreWeapons(this, snap);
+    else this.startGear(daily, plan);
     this.physics.add.overlap(this.player, this.gems, this.collectGem, null, this);
 
     this.pickups = this.physics.add.group({ defaultKey: 'pickup', maxSize: config.pools.pickups });
@@ -130,8 +114,8 @@ export default class GameScene extends Phaser.Scene {
     if (config.debug.klapaKey) this.input.keyboard.on('keydown-K', () => this.spawnEnemy(enemies.find((d) => d.id === 'klapa')));
     this.boss = null; // the newest boss on the map; UIScene reads it for the HP bar
     this.dying = false; // die(): Bartek falling, the run stopped
-    this.bossQueue = this.drawBosses();
-    this.scheduleEvents();
+    this.bossQueue = snap ? bossQueueFromSave(snap) : this.drawBosses();
+    if (!snap) this.scheduleEvents(); // a continued run keeps its own
     // Awaria prądu: a dark overlay fixed to the screen, its soft hole on Bartek (the camera keeps him in the middle).
     const cover = Math.hypot(width, height) / 2 / config.ui.settings.cameraZoom.min; // covers the screen at the farthest camera too
     this.darkness = this.add.image(width / 2, height / 2, 'darkness').setScrollFactor(0).setDisplaySize(cover * 2, cover * 2)
@@ -221,12 +205,31 @@ export default class GameScene extends Phaser.Scene {
     this.damageNumbers = dn.enabled ? Array.from({ length: dn.pool }, () => this.add.text(0, 0, '', {
       fontFamily: config.ui.font, fontStyle: 'bold', stroke: '#000000', strokeThickness: dn.stroke,
     }).setOrigin(0.5, 1).setDepth(dn.depth).setVisible(false)) : [];
-    this.scene.launch('UIScene', { run: this.run });
+    this.scene.launch('UIScene', { run: this.run, quiet: !!snap });
     // scene.start('GameOverScene') only stops this scene, so take the HUD down with it.
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scene.stop('UIScene'));
     // config.debug.startStage: on to that stage as through its portals, a frame later (the HUD shows the banner).
     const toStage = Math.min(config.debug.startStage ?? 1, config.stages.count);
-    if (toStage > 1) this.time.delayedCall(0, () => { while (this.run.stage < toStage) this.nextStage(); });
+    if (!snap && toStage > 1) this.time.delayedCall(0, () => { while (this.run.stage < toStage) this.nextStage(); });
+    if (snap) this.time.delayedCall(0, () => resumeRun(this, snap));
+
+    // The run is kept for Kontynuuj (systems/runSave.js): every runSave.everySec, on every pause (cards, chests, the pause
+    // screen) and when the page hides or closes. screenOpen: the chest screen open now, kept until it closes.
+    this.saveMs = 0;
+    this.screenOpen = null;
+    const keep = () => { if (!this.dying) saveRun(this); };
+    const resumed = () => { this.screenOpen = null; keep(); };
+    const hidden = () => { if (document.visibilityState === 'hidden') keep(); };
+    this.events.on(Phaser.Scenes.Events.PAUSE, keep);
+    this.events.on(Phaser.Scenes.Events.RESUME, resumed);
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', keep);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.PAUSE, keep);
+      this.events.off(Phaser.Scenes.Events.RESUME, resumed);
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', keep);
+    });
 
     const b = config.ui.bubble;
     this.bubble = this.add.text(0, 0, 'Muchacho!', {
@@ -238,6 +241,34 @@ export default class GameScene extends Phaser.Scene {
 
     // Keys released while paused never reach this scene, so clear them or Bartek keeps walking.
     this.events.on(Phaser.Scenes.Events.RESUME, () => this.input.keyboard.resetKeys());
+  }
+
+  // A new run's gear: one random starting weapon (debug.startWeapon picks it), the debug ones, the plan's passive.
+  startGear(daily, plan) {
+    const startId = config.debug.startWeapon ?? daily?.weapon ?? Phaser.Utils.Array.GetRandom(config.weapons.start);
+    this.addWeapon(weapons.find((d) => d.id === startId));
+    const debugIds = [].concat(config.debug.giveWeapon ?? []);
+    for (const debugWeapon of weapons.filter((d) => debugIds.includes(d.id) && d.id !== startId)) {
+      if (debugWeapon.unlock && !save.unlocks.includes(debugWeapon.id)) {
+        save.unlocks.push(debugWeapon.id);
+        writeSave(save);
+      }
+      this.addWeapon(debugWeapon);
+    }
+    for (const def of passives.filter((d) => (config.debug.givePassives ?? []).includes(d.id))) {
+      if (def.unlock && !save.unlocks.includes(def.id)) {
+        save.unlocks.push(def.id);
+        writeSave(save);
+      }
+      this.gainPassive(def);
+    }
+    // A plan's starting passive: a set one, or a random unlocked one ('random').
+    if (plan?.passive) {
+      const open = passives.filter((d) => (!d.unlock || save.unlocks.includes(d.id)) && !this.run.passives.some((p) => p.def === d));
+      const random = daily ? passives.find((d) => d.id === daily.passive) : Phaser.Utils.Array.GetRandom(open); // the day's for all
+      const def = plan.passive === 'random' ? random : passives.find((d) => d.id === plan.passive);
+      if (def) this.gainPassive(def);
+    }
   }
 
   onEnemyTouch(player, enemy) {
@@ -294,6 +325,7 @@ export default class GameScene extends Phaser.Scene {
   die() {
     if (this.dying) return;
     this.dying = true;
+    clearRunSave(); // no Kontynuuj once he falls
     const d = config.death, cam = this.cameras.main, { width, height } = this.scale;
     this.physics.pause();
     this.time.removeAllEvents(); // boss strikes still warning, timed pickups: none land now
@@ -797,8 +829,10 @@ export default class GameScene extends Phaser.Scene {
     this.scene.get('UIScene').showBanner(def.name.toUpperCase(), def.description);
     playSfx(this, 'pickup');
     playVfx(this, 'eventStart', this.player.x, this.player.y);
+    const before = { ...run };
     def.start?.(this);
-    if (def.durationSec > 0) run.activeEvents.push({ def, remainingMs: def.durationSec * 1000, durationMs: def.durationSec * 1000 });
+    // changed: what start() did to the run, taken back in a saved copy (systems/runSave.js: an event does not come back).
+    if (def.durationSec > 0) run.activeEvents.push({ def, remainingMs: def.durationSec * 1000, durationMs: def.durationSec * 1000, changed: changedFields(run, before) });
   }
 
   // Ends a running event on the next frame (the Żabka shop after a visit).
@@ -830,8 +864,7 @@ export default class GameScene extends Phaser.Scene {
     run.tankCharge = 0;
     run.tankCost = Math.round(run.tankCost * t.chargeGrowth);
     run.tankMs = t.durationSec * 1000;
-    const r = config.textures.tank.bodyRadius / this.tankScale; // body sizes are in texture px, before scale
-    this.player.setTexture('tank').body.setCircle(r, this.player.width / 2 - r, this.player.height / 2 - r);
+    this.wearTank();
     run.bubbleMs = config.ui.bubble.durationMs;
     // Crushes the walkers around on the way in (tankMs is already set, so these kills do not charge the next tank).
     for (const z of this.enemies.getChildren()) {
@@ -841,6 +874,11 @@ export default class GameScene extends Phaser.Scene {
     playSfx(this, 'tank');
     playSfx(this, 'muchacho');
     this.cameras.main.shake(t.shakeMs, t.shakeIntensity);
+  }
+
+  wearTank() {
+    const r = config.textures.tank.bodyRadius / this.tankScale; // body sizes are in texture px, before scale
+    this.player.setTexture('tank').body.setCircle(r, this.player.width / 2 - r, this.player.height / 2 - r);
   }
 
   endTank() {
@@ -1143,10 +1181,16 @@ export default class GameScene extends Phaser.Scene {
     if (this.updateStage(delta)) return; // the last stage done: GameOverScene is starting
     // update() runs after the physics step: a chest picked up in it waits until any level-up cards are picked.
     if (run.screenQueue.length && run.pendingLevelUps === 0) {
-      const { scene, data } = run.screenQueue.shift();
+      this.screenOpen = run.screenQueue.shift();
+      const { scene, data } = this.screenOpen;
       this.scene.pause();
       this.scene.launch(scene, { run, ...data });
       return;
+    }
+    this.saveMs += delta;
+    if (this.saveMs >= config.runSave.everySec * 1000) {
+      this.saveMs = 0;
+      saveRun(this);
     }
 
     const { startPerSec, endPerSec, curvePow } = config.spawn;

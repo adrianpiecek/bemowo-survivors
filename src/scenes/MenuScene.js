@@ -1,5 +1,5 @@
 import { config } from '../config.js';
-import { save } from '../state.js';
+import { save, loadRunSave, formatTime } from '../state.js';
 import { playMusic } from '../systems/audio.js';
 import { font, panel, drawPanel, button, touch, privacyLink } from '../systems/ui.js';
 import { openSettings } from './SettingsScene.js';
@@ -41,7 +41,19 @@ export default class MenuScene extends Phaser.Scene {
       y += h + mn.gap;
       return b;
     };
-    big('Na Bemowo!', () => startRun(this), mn.goHeight, mn.goFontSize);
+    // An interrupted run (systems/runSave.js): Kontynuuj beside Na Bemowo!, and the warning under them.
+    const saved = loadRunSave();
+    if (saved) {
+      const half = (mn.width - mn.gap) / 2, goY = y + mn.goHeight / 2, r = saved.run;
+      button(this, cx - (half + mn.gap) / 2, goY, `Kontynuuj
+etap ${r.stage}, ${formatTime(r.stageMs)}`,
+        () => this.scene.start('GameScene', { resume: saved }), { width: half, height: mn.goHeight, fontSize: mn.fontSize });
+      button(this, cx + (half + mn.gap) / 2, goY, 'Na Bemowo!', () => startRun(this), { width: half, height: mn.goHeight, fontSize: mn.fontSize, variant: 'secondary' });
+      y += mn.goHeight + mn.gap;
+      const note = this.add.text(cx, y, 'Kontynuacja nie trafi do tabeli wyników.\nNowa runda usunie zapis.', font(mn.noteFontSize, {
+        color: mn.noteColor, align: 'center', wordWrap: { width: mn.width } })).setOrigin(0.5, 0);
+      y += note.height + mn.gap;
+    } else big('Na Bemowo!', () => startRun(this), mn.goHeight, mn.goFontSize);
     // Siłownia and Wyzwanie dnia side by side; the challenge gets a tick once today's run is started.
     const half = (mn.width - mn.gap) / 2, rowY = y + mn.height / 2, opts = { width: half, height: mn.height, fontSize: mn.dailyFontSize };
     const gym = button(this, cx - (half + mn.gap) / 2, rowY, 'Siłownia', () => this.scene.start('GymScene'), { ...opts, variant: 'secondary' });

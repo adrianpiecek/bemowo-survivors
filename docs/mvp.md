@@ -1629,6 +1629,29 @@ Symulacja botem po kroku 107 (34 rundy na Jelonkach, trudność 1, bez siłowni;
   - w konsoli tylko znane błędy 404 (po przeładowaniu; pierwsze wczytanie ze starym `telegraph.js` w pamięci przeglądarki dało błąd importu, to samo znane ryzyko co w kroku 102).
 - **Nie sprawdzone:** czy Króla da się pokonać w prawdziwej rundzie i czy jego moce nie są za ostre.
 
+### 85. Zapis przerwanej rundy, Kontynuuj w menu (krok 109)
+
+Runda przerwana zamknięciem karty, zablokowaniem telefonu albo padem przeglądarki wraca z menu. Ustalone z autorem przed krokiem: wraca Bartek i postęp, ulica startuje pusta; wznowiona runda nie trafia do tabel, a gracz dostaje o tym ostrzeżenie.
+
+- **Zapis** (`src/systems/runSave.js`, `writeRunSave`, `loadRunSave`, `clearRunSave` w `src/state.js`): kopia rundy w localStorage pod `bemowo-survivors-run`, tylko na tym urządzeniu, nigdy w chmurze. GameScene zapisuje co `runSave.everySec` (5 s gry), przy każdej pauzie (karty, skrzynia, ekran pauzy, Klon Bartek), po każdym powrocie do gry i gdy strona się chowa lub zamyka (`visibilitychange`, `pagehide`). Kopia ok. 4 KB. Numer wersji zapisu (`RUN_SAVE_VERSION`) pozwala odrzucić kopię, której nowa wersja gry nie umie już odczytać.
+- **Co wraca:** miejsce Bartka (mapa jest ta sama w tym samym miejscu, więc otwarte skrzynie, użyte czaszki i drzewa się zgadzają), wszystkie statystyki z kart, siłowni, planu, zakładów i trudności, bronie z poziomami i ewolucją, pasywki, przedmioty, HP, XP, poziom, monety, wynik, zabici, czołg (także w trakcie jazdy), etap, zegary, dogrywka, kolejka bossów i wydarzeń, żywi bossowie z HP (wchodzą z kręgu spawnu), portal z pozostałym czasem, skrzynia otwarta w chwili przerwania i niewybrane karty poziomu.
+- **Co nie wraca:** zwykli wrogowie, kryształy, monety i znajdźki na ulicy oraz trwające wydarzenie. To, co wydarzenie zmieniło w rundzie (Złota godzina, Chorda nadchodzi), kopia cofa. `startEvent` zapamiętuje te zmiany, a pomaga w tym ta sama para `changedFields` i `revertFields` co przy efektach czasowych (`src/systems/effects.js`). Sklep z Promocji i okno Klona Bartka też nie wracają.
+- **Menu:** z zapisaną rundą zamiast dużego „Na Bemowo!” są dwa przyciski obok siebie: „Kontynuuj” z etapem i czasem etapu oraz „Na Bemowo!”. Pod nimi ostrzeżenie: „Kontynuacja nie trafi do tabeli wyników. Nowa runda usunie zapis.” Kontynuacja idzie od razu do gry, bez wyboru mapy i planu.
+- **W grze:** zamiast „Witamy na Bemowie” baner „KONTYNUACJA: Etap X, m:ss. Ta runda nie trafi do tabeli wyników”. Muzyka bossa, gdy żyje boss albo trwa dogrywka.
+- **Koniec zapisu:** zapis znika, gdy Bartek pada (od razu, jeszcze przed ekranem końca), na ekranie końca rundy (śmierć, wygrana, „Wyjdź do menu”), przy starcie nowej rundy i przy „Nowej grze” w ustawieniach.
+- **Bez tabel** (`run.resumed`): wznowiona runda daje białko, odblokowania i statystyki gracza, ale nie trafia do tabeli wyników ani do tabeli Wyzwania dnia. Na ekranie końca w wierszu Wynik pojawia się „Kontynuacja: bez tabeli”. Nie wysyła też anonimowych statystyk rundy: zaczęła się drugi raz od pustej ulicy, więc zafałszowałaby dane do balansu.
+- **Prywatność:** `privacy.html` w części o pamięci przeglądarki wymienia przerwaną rundę.
+- **Debug:** bez nowej flagi; przerwanie to zwykłe przeładowanie strony.
+- **Co nowego:** wpis 109 „Kontynuuj”.
+- **Sprawdzone w przeglądarce (bez zapisu postępu, bez statystyk, bez logowania):**
+  - runda na Forcie Bema (plan Lenistwo, trudność 2) z trzema broniami (jedna po ewolucji), pasywkami, przedmiotami i bossem z 777/1300 HP; po przeładowaniu strony i kliknięciu „Kontynuuj” wróciło to samo: bronie z poziomami i liczbami, pasywki, przedmioty, statystyki, HP, wynik, miejsce, boss z HP i krokiem mocy, kolejka bossów i wydarzeń, baner „KONTYNUACJA”;
+  - trwająca Chorda i Złota godzina: w kopii mnożnik spawnu, kierunek hordy i mnożnik XP wróciły do stanu sprzed wydarzeń, a żywa runda nic nie straciła;
+  - otwarta skrzynia i niewybrane karty poziomu wracają po wznowieniu; czołg w trakcie i portal z pozostałym czasem też;
+  - śmierć usuwa zapis od razu, a ekran końca pokazuje „Kontynuacja: bez tabeli”; nowa runda usuwa zapis, pierwszy zapis po 5 s;
+  - menu w pionie i w poziomie (przyciski i ostrzeżenie mieszczą się);
+  - w konsoli tylko znane błędy 404; pierwsze wczytanie ze starym `effects.js` w pamięci przeglądarki dało błąd importu (to samo znane ryzyko co w kroku 102).
+- **Nie sprawdzone:** prawdziwy telefon (zapis przy przełączeniu aplikacji i przy zabiciu karty przez system).
+
 Te decyzje pozwolą dodać wersję 2 bez przebudowy kodu.
 
 - **Sceny:** `BootScene` (ładowanie), `GameScene` (gra), `UIScene` (HUD jako osobna warstwa), `LevelUpScene` (karty), `GameOverScene`.
