@@ -155,9 +155,10 @@ export default class UIScene extends Phaser.Scene {
     const n = bosses.length, w = (bb.width - bb.gap * (n - 1)) / n, x0 = (this.vw - bb.width) / 2;
     bosses.forEach((boss, i) => {
       const x = x0 + i * (w + bb.gap), t = this.bossTexts[i] ??= this.bossText();
-      t.setText(enemyName(boss.stats, this.run.map).toUpperCase()).setPosition(x + w / 2, bb.y + bb.height / 2).setVisible(true);
+      // Król Bemowa behind his totems (data/bossPowers.js): a blue bar and OSŁONA after his name.
+      t.setText(`${enemyName(boss.stats, this.run.map).toUpperCase()}${boss.totems ? ': OSŁONA' : ''}`).setPosition(x + w / 2, bb.y + bb.height / 2).setVisible(true);
       t.setScale(Math.min(1, (w - bb.namePad) / t.width));
-      drawBar(this.bars, x, bb.y, w, bb.height, boss.hp / boss.stats.hp, bb.color);
+      drawBar(this.bars, x, bb.y, w, bb.height, boss.hp / boss.stats.hp, boss.totems ? bb.shieldColor : bb.color);
     });
     this.bossTexts.forEach((t, i) => t.setVisible(i < n));
   }

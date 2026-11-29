@@ -2,7 +2,7 @@ export const config = {
   // portrait (the default); landscape sizes are in `layouts`. Portrait on a phone taller than 9:16 grows up to maxHeight
   // instead of black bars (systems/layout.js gameHeight); resizeMs: how long the window stays still before it applies.
   game: { width: 720, height: 1280, maxHeight: 1600, resizeMs: 300, background: '#000000' },
-  version: 110, // the step number, shown in the menu's corner as v0.<version>; every step raises it
+  version: 112, // the step number, shown in the menu's corner as v0.<version>; every step raises it
   // critChance: share of hits that crit, critMult: a crit's damage multiplier (passives Goggins and Limp Bizkit add to them).
   // maxHp: 100 until step 72; lower so Gainer, Dokładka and the gym's HP matter more.
   // maxHp 80 -> 100 and invulnMs 500 -> 700 in step 107: playtest runs on the easiest level ended at 1:35 and 5:21.
@@ -154,6 +154,8 @@ export const config = {
     klapa: { speed: 170, hp: 3, contactDamage: 18, appearsAtSec: 240, spawnWeight: 0.05, spinDegPerSec: 540 },
     // A zombie on rollerblades: only the Nightskating event sends them (spawnWeight 0); rolls straight, leaning, no spin.
     skater: { speed: 460, hp: 8, contactDamage: 12, appearsAtSec: 0, spawnWeight: 0, spinDegPerSec: 0 },
+    // Król Bemowa's totem (config.boss.totem): stands where it rose, never bites; its HP does not grow with the run.
+    totem: { speed: 0, hp: 4000, contactDamage: 0, appearsAtSec: 0, spawnWeight: 0 },
   },
   boss: {
     bannerSec: 2,
@@ -169,8 +171,14 @@ export const config = {
       { atSec: 540, hp: 4800, chest: 3, protein: 30, pool: ['bigHomelander'] }, // the last one is always the same
     ],
     // The last stage has no slots: Król Bemowa (list.giant) walks in at atSec, with this HP (no stage multiplier), chest and
-    // protein; beating him wins the map. shortcut: hp is a guess, no one has reached stage 3 in a playtest yet; tune after one.
-    giant: { atSec: 4, hp: 50000, chest: 3, protein: 60 },
+    // protein; beating him wins the map. His phases are in powers.giant.phases.
+    // shortcut: hp (and the totem's) is a guess, no one has reached stage 3 in a playtest yet; tune after one.
+    giant: { atSec: 4, hp: 70000, chest: 3, protein: 60 },
+    // Król Bemowa's totems (enemies.totem): every phase raises its own, dist px from Bartek and evenly round him, each on a
+    // spot clear of water. While one stands the king takes no damage: a ring round him and a beam from each totem to him,
+    // pulsing over pulseMs; a hit on him shows "Osłona" at most once every textEveryMs. depth: over the enemies.
+    totem: { dist: 330, color: 0x40c4ff, ringAlpha: 0.7, ringWidth: 5, ringPad: 0.62, beamAlpha: 0.55, beamWidth: 4, pulseMs: 500,
+      pulseAlpha: 0.35, depth: 4, textEveryMs: 400, textColor: '#80d8ff' },
     // The bosses: a bigger copy of a regular enemy type (base), with its behavior. speedMult and damageMult multiply the
     // base numbers, scale its size.
     list: {
@@ -196,11 +204,21 @@ export const config = {
       bigSportakus: { everySec: 5, range: 320, radius: 190, warnMs: 800, damage: 18 }, // a stomp around himself
       bigJoker: { everySec: 6, bombs: 3, radius: 75, spread: 170, warnMs: 1200, damage: 14 }, // cards on and around Bartek
       bigHomelander: { everySec: 5, beams: 3, spreadDeg: 25, length: 1100, width: 34, warnMs: 1000, damage: 22 }, // eye lasers
-      // Król Bemowa: every everySec the next move of `order`, round and round.
+      // Król Bemowa: every everySec the next move of his phase's `order`, round and round.
+      // Phases: phases[i] runs from hpPct of his max HP down to the next one's (the first from 1). It starts with `totems`
+      // totems (config.boss.totem) shielding him; his moves come every everySec * every, hit damage times harder, he walks
+      // speed times faster. A hit never takes him past the next phase's line: that phase starts there, shield and all.
+      // summon: `count` walkers of `types` rise in a ring `radius` px around him (under spawn.maxEnemies).
       // quake: `rings` rings around him, each `width` px wide from firstRadius out, landing gapMs after the one inside it.
       // rain: `stones` circles one after another every gapMs, the first on Bartek, the rest up to spread px around him.
       // cross: four beams in a + (one at Bartek), then gapMs later four in an x. slam: a circle on Bartek, he lands in it.
-      giant: { everySec: 4.5, order: ['quake', 'rain', 'cross', 'slam'],
+      giant: { everySec: 4.5,
+        phases: [
+          { hpPct: 1, totems: 1, every: 1, damage: 1, speed: 1, order: ['quake', 'rain', 'cross', 'slam'] },
+          { hpPct: 0.66, totems: 2, every: 0.8, damage: 1.25, speed: 1.15, order: ['quake', 'summon', 'rain', 'cross', 'slam'] },
+          { hpPct: 0.33, totems: 3, every: 0.65, damage: 1.5, speed: 1.3, order: ['rain', 'quake', 'summon', 'cross', 'slam', 'rain'] },
+        ],
+        summon: { count: 10, types: ['homelander', 'joker'], radius: 150 },
         quake: { rings: 3, firstRadius: 60, width: 110, warnMs: 1100, gapMs: 450, damage: 24 },
         rain: { stones: 10, radius: 70, spread: 380, warnMs: 1000, gapMs: 140, damage: 18 },
         cross: { length: 1400, width: 46, warnMs: 1000, gapMs: 900, damage: 26 },
@@ -418,7 +436,11 @@ export const config = {
   // Wynik: every kill adds scoreMult[stage - 1] x (1 + difficultyPct per difficulty level above 1).
   // extraLevels: from stage 2 on, every weapon and passive can go this many levels past its maxLevel per stage after the
   // first (systems/cards.js levelCap); evolutions still come at maxLevel.
+  // Per stage (index stage - 1): spawnFrom: where on the spawn curve (config.spawn, 0..1 of the stage) the stage starts,
+  // so a stage after the first does not drop back to a handful of walkers; xpMult: XP from gems (later levels cost more);
+  // eliteRateMult: elites that many times as often. Stage 3 is Król Bemowa's, left as it was.
   stages: { count: 3, hpPct: 0.3, spawnPct: 0.3, bossHpMult: 2.5, extraLevels: 2,
+    spawnFrom: [0, 0.5, 0], xpMult: [1, 2, 1], eliteRateMult: [1, 2, 1],
     portal: { sec: 10, dist: 260, tries: 24, clearance: 50, pulse: { scale: 1.15, ms: 700, vfx: 'portalGlow', everyMs: 700 } },
     overtime: { durationSec: 600, enemy: 'runner', everySec: 15, baseCount: 20, countPct: 0.25, hpPct: 0.35,
       endless: { hpGrowth: 1.12, damageGrowth: 1.08 } },
@@ -447,6 +469,7 @@ export const config = {
     offline: false, // true: Firebase is never loaded (Konto shows the no-connection state)
     forceSyncConflict: false, // true: a login with a save in the cloud always asks which save to keep
     portalKey: false, // true: the O key opens the stage's portal by Bartek (walk in: next stage; leave it: overtime)
+    giantPhaseKey: false, // true: the H key breaks Król Bemowa's totems and takes him down to his next phase (with startStage: 3)
     startStage: null, // a stage number: every run starts there (2: +2 levels, 3: Król Bemowa at once)
     bossKey: false, // true: B, then a digit 1-4, calls that boss (in order of appearance) after its banner
     enemyKey: false, // true: the Y key brings a goblin pack and a Sportakus next to Bartek
@@ -724,7 +747,7 @@ export const config = {
     // y: under the HUD panel and the three stat pills (portrait: the B coin pill ends at 200); the effect rows go under it
     // Several bosses at once: one bar each, side by side in the same width, gap px apart; a name too long for its bar shrinks.
     // y: under the right column's stage label (stageHud), which the row covered before step 108.
-    bossBar: { y: 246, width: 600, height: 24, fontSize: 18, color: 0xd03030, gap: 10, namePad: 8 },
+    bossBar: { y: 246, width: 600, height: 24, fontSize: 18, color: 0xd03030, shieldColor: 0x40c4ff, gap: 10, namePad: 8 }, // shieldColor: behind totems
     // "Etap 2/3" under the stats column, right-aligned; red in overtime, as the clock then.
     stageHud: { gap: 4, fontSize: 20, color: '#ffffff', overtimeColor: '#ff5252' },
     // Boss chest screen: cards spin through names every spinStepMs; the first stops after spinMs, each next stopGapMs later.
@@ -1013,6 +1036,8 @@ export const config = {
     chest: { width: 54, height: 42, lidHeight: 15, color: 0x8d5524, lidColor: 0x6d3f17, bandColor: 0xffc400, bandWidth: 6, lockSize: 12,
       chainColor: 0x90a4ae, padlockColor: 0x9e9e9e },
     klapa: { width: 44, height: 26, color: 0x9a9a9a, borderColor: 0x555555, borderWidth: 4, bodyRadius: 13 },
+    // Król Bemowa's totem: a stone pillar narrowing up, a gold crown on top, glowing rune eyes, a wider base.
+    totem: { width: 52, height: 100, bodyRadius: 22, stone: 0x78909c, dark: 0x455a64, border: 0x263238, crown: 0xffc400, glow: 0x40c4ff },
     bullet: { radius: 3, color: 0xffffff },
     // Bow arrow (drawn), pointing right: a wooden shaft, a steel head, red feathers; the body a circle of bodyRadius in the middle.
     arrow: { length: 42, height: 14, shaft: 0xd7b98e, head: 0xcfd8dc, feather: 0xe53935, bodyRadius: 6 },

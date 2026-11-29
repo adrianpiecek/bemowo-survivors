@@ -8,7 +8,7 @@ import { config } from '../config.js';
 export function showOlxAd(scene, onDone) {
   const ui = scene.scene.get('UIScene');
   const c = config.ui.olxCard, o = config.pickups.olx;
-  const { width, height } = ui.scale;
+  const width = ui.vw, height = ui.vh; // the HUD's own screen: Wielkość interfejsu zooms it from the top left corner
   scene.scene.pause();
 
   const top = -c.height / 2, bottom = c.height / 2;
@@ -50,7 +50,7 @@ export function showOlxAd(scene, onDone) {
 export function pigeonStrike(scene) {
   const ui = scene.scene.get('UIScene');
   const o = config.pickups.olx, tex = config.textures.pigeon;
-  const { width, height } = ui.scale;
+  const width = ui.vw, height = ui.vh; // as in showOlxAd
   const count = Phaser.Math.Between(o.flockMin, o.flockMax), lane = (height - tex.height * 2) / count;
   const cam = scene.cameras.main, flock = scene.time.now; // marks the boss hit by this flock, so it loses HP once
 

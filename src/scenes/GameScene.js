@@ -9,7 +9,7 @@ import { plans } from '../data/plans.js';
 import { elites } from '../data/elites.js';
 import { applyDifficulty, mapById, enemyName } from '../data/maps.js';
 import { events } from '../data/events.js';
-import { font, setColor, setFontSize } from '../systems/ui.js';
+import { font, setColor, setFontSize, strokeDisc } from '../systems/ui.js';
 import { evolutionReady } from '../systems/cards.js';
 import { applyBets } from '../data/bets.js';
 import { updateEffects, isEffectActive, changedFields } from '../systems/effects.js';
@@ -125,6 +125,7 @@ export default class GameScene extends Phaser.Scene {
       .setDepth(config.events.blackout.depth).setVisible(false);
     this.shop = null; // the Żabka shop sprite while its promotion lasts
     this.portal = null; // the stage portal's sprite (openPortal)
+    this.shieldFx = this.add.graphics().setDepth(config.boss.totem.depth); // Król Bemowa's shield (drawShield), drawn anew each frame
     if (config.debug.bossKey) {
       // B arms it, then 1-5 calls that boss (in order of appearance): banner first, the boss bannerSec later.
       this.input.keyboard.on('keydown-B', () => { this.bossArmed = true; });
@@ -135,6 +136,15 @@ export default class GameScene extends Phaser.Scene {
         this.announceBoss(def);
         this.time.delayedCall(config.boss.bannerSec * 1000, () => this.spawnBosses(def));
       }));
+    }
+    if (config.debug.giantPhaseKey) {
+      // H: Król Bemowa's totems break and he drops to his next phase's line (that phase starts on the next frame).
+      this.input.keyboard.on('keydown-H', () => {
+        const king = this.enemies.getChildren().find((z) => z.active && z.stats.id === 'giant');
+        if (!king) return;
+        for (const t of this.enemies.getChildren()) if (t.active && t.owner === king) this.killEnemy(t);
+        if (king.phaseLine > 0) king.hp = king.phaseLine;
+      });
     }
     if (config.debug.bartkowanieKey) {
       // N arms it, then 1-8 picks the effect.
@@ -277,10 +287,11 @@ export default class GameScene extends Phaser.Scene {
     if (this.run.tankMs > 0) {
       if (!enemy.active) return;
       // A boss only takes damage over time; overlaps fire once per fixed physics step.
-      if (enemy.stats.isBoss) enemy.hp -= enemy.maxHp * config.tank.bossDamagePct / this.physics.world.fps;
+      if (enemy.stats.isBoss) enemy.hp -= this.landed(enemy, enemy.maxHp * config.tank.bossDamagePct / this.physics.world.fps);
       if (!enemy.stats.isBoss || enemy.hp <= 0) this.killEnemy(enemy);
       return;
     }
+    if (!enemy.stats.contactDamage) return; // a totem does not bite
     if (this.isWalker(enemy) && isEffectActive(this.run, 'freeze')) return; // frozen walkers do not bite
     // Rolki Bartka: he rams whatever is not a boss: it gets hurt (and a walker pushed off) instead of biting him.
     if (isEffectActive(this.run, 'rollers') && !enemy.stats.isBoss) {
@@ -363,6 +374,14 @@ export default class GameScene extends Phaser.Scene {
   // Every hit can crit (run.player.critChance): critMult times the damage, a golden burst and flash.
   hurtEnemy(enemy, damage, x, y, vfx = 'hitSpark') {
     playVfx(this, vfx, x, y);
+    if (!this.landed(enemy, 1)) { // Król Bemowa behind his totems: the hit bounces off
+      const c = config.boss.totem;
+      if (this.time.now >= enemy.shieldTextAt) {
+        enemy.shieldTextAt = this.time.now + c.textEveryMs;
+        this.showDamage(x, enemy.y - enemy.displayHeight / 2, 0, false, 'Osłona', c.textColor);
+      }
+      return false;
+    }
     const pl = this.run.player, crit = Math.random() < pl.critChance, cr = config.passives.boxing.rangeBartek * config.textures.bartek.height;
     if (pl.closeDamage > 0 && Phaser.Math.Distance.Squared(this.player.x, this.player.y, enemy.x, enemy.y) <= cr * cr) damage *= 1 + pl.closeDamage;
     if (pl.bigDamage > 0 && (enemy.elite || enemy.stats.isBoss)) damage *= 1 + pl.bigDamage;
@@ -370,6 +389,7 @@ export default class GameScene extends Phaser.Scene {
       damage *= pl.critMult;
       playVfx(this, 'critHit', x, y);
     } else if (damage >= enemy.maxHp * config.look.heavyHitPct) playVfx(this, 'heavyHit', x, y);
+    damage = this.landed(enemy, damage);
     const dealt = Math.min(damage, enemy.hp), src = this.damageSource;
     this.run.damageDealt += dealt;
     if (src) this.run.weaponDamage[src.def.id] = (this.run.weaponDamage[src.def.id] ?? 0) + dealt;
@@ -388,6 +408,37 @@ export default class GameScene extends Phaser.Scene {
     }
     this.killEnemy(enemy);
     return true;
+  }
+
+  // What of `damage` reaches the enemy: everything, but Król Bemowa (data/bossPowers.js) takes nothing while his totems
+  // stand, and no hit takes him past his next phase's line (that phase starts there on the next frame).
+  landed(enemy, damage) {
+    return enemy.totems > 0 ? 0 : Phaser.Math.Clamp(enemy.hp - enemy.phaseLine, 0, damage);
+  }
+
+  // Król Bemowa's totems (config.boss.totem): n of them round Bartek, evenly spaced from a random angle, each tied to the
+  // king (owner). Returns how many stood up (a full pool may leave one out).
+  raiseTotems(king, n) {
+    const def = enemies.find((d) => d.id === 'totem'), turn = Phaser.Math.FloatBetween(0, Math.PI * 2);
+    let up = 0;
+    for (let i = 0; i < n; i++) {
+      const { x, y } = this.drySpot(config.boss.totem.dist, turn + (i / n) * Math.PI * 2), t = this.spawnEnemy(def, x, y);
+      if (!t) continue;
+      t.owner = king;
+      playVfx(this, 'smokePuff', x, y);
+      up++;
+    }
+    return up;
+  }
+
+  // While his totems stand: a pulsing ring round the king and a beam from each totem's eyes to him.
+  drawShield(king) {
+    if (!king.totems) return;
+    const c = config.boss.totem, g = this.shieldFx;
+    const a = 1 - c.pulseAlpha * (0.5 + 0.5 * Math.sin((this.time.now / c.pulseMs) * Math.PI * 2));
+    g.lineStyle(c.beamWidth, c.color, c.beamAlpha * a);
+    for (const t of this.enemies.getChildren()) if (t.active && t.owner === king) g.lineBetween(t.x, t.y - t.displayHeight * 0.18, king.x, king.y);
+    strokeDisc(g.lineStyle(c.ringWidth, c.color, c.ringAlpha * a), king.x, king.y, king.displayWidth * c.ringPad);
   }
 
   // Zombie robią przysiady: stars circle over some heads; Moonwalk: some walkers leave streaks toward Bartek.
@@ -508,21 +559,27 @@ export default class GameScene extends Phaser.Scene {
 
   // The stage portal (data/pickups.js stagePortal) portal.dist px from Bartek, on a spot clear of Fort Bema's water.
   openPortal() {
-    const run = this.run, p = config.stages.portal, c = p.clearance;
+    const run = this.run, p = config.stages.portal;
     run.portalShown = true;
     run.portalMs = p.sec * 1000;
-    let x = this.player.x, y = this.player.y;
-    for (let i = 0; i < p.tries; i++) {
-      const a = Phaser.Math.FloatBetween(0, Math.PI * 2), px = this.player.x + Math.cos(a) * p.dist, py = this.player.y + Math.sin(a) * p.dist;
-      const wet = this.physics.overlapRect(px - c, py - c, c * 2, c * 2, false, true).some((b) => this.map.walls.contains(b.gameObject));
-      if (!wet) { x = px; y = py; break; }
-    }
+    const { x, y } = this.drySpot(p.dist);
     this.portal = this.dropPickup(stagePortal, x, y, p.sec);
     if (this.lastStage()) {
       if (!run.mapCleared) this.clearMap();
-      this.scene.get('UIScene').showBanner('MAPA ZALICZONA', `Portal to wyjście z wygraną (${p.sec} s). Inaczej dogrywka bez końca`);
-    } else this.scene.get('UIScene').showBanner('PORTAL', `Wejdź w ciągu ${p.sec} s: etap ${run.stage + 1}. Inaczej dogrywka`);
+      this.scene.get('UIScene').showBanner('MAPA ZALICZONA', `Wskakuj w portal (${p.sec} s) i wracaj z wygraną albo zmierz się z Duchem Bemowa`);
+    } else this.scene.get('UIScene').showBanner('WSKAKUJ W PORTAL!', `${p.sec} s na etap ${run.stage + 1}. Albo zostań i zmierz się z Duchem Bemowa`);
     playSfx(this, 'pickup');
+  }
+
+  // A point dist px from Bartek, clear of Fort Bema's water by portal.clearance: toward angle if dry there, else the first
+  // dry one of portal.tries random angles, else Bartek's own spot.
+  drySpot(dist, angle = Phaser.Math.FloatBetween(0, Math.PI * 2)) {
+    const p = config.stages.portal, c = p.clearance;
+    for (let i = 0; i < p.tries; i++, angle = Phaser.Math.FloatBetween(0, Math.PI * 2)) {
+      const x = this.player.x + Math.cos(angle) * dist, y = this.player.y + Math.sin(angle) * dist;
+      if (!this.physics.overlapRect(x - c, y - c, c * 2, c * 2, false, true).some((b) => this.map.walls.contains(b.gameObject))) return { x, y };
+    }
+    return { x: this.player.x, y: this.player.y };
   }
 
   // Dogrywka: a missed portal or the stage's time up. Hordes come (spawnHorde) until overtime.durationSec is survived.
@@ -534,8 +591,9 @@ export default class GameScene extends Phaser.Scene {
     run.hordes = 0;
     run.portalMs = 0;
     if (this.portal?.active && this.portal.def === stagePortal) this.portal.disableBody(true, true);
-    if (this.lastStage()) this.scene.get('UIScene').showBanner('DOGRYWKA BEZ KOŃCA', 'Hordy Uncanny rosną bez limitu. Każdy zabity to punkty');
-    else this.scene.get('UIScene').showBanner('DOGRYWKA', `Hordy Uncanny rosną. Przetrwaj ${ot.durationSec / 60} min, by przejść dalej`);
+    // Duch Bemowa: what the portal's banner calls the overtime.
+    if (this.lastStage()) this.scene.get('UIScene').showBanner('DUCH BEMOWA', 'Dogrywka bez końca: hordy Uncanny rosną bez limitu. Każdy zabity to punkty');
+    else this.scene.get('UIScene').showBanner('DUCH BEMOWA', `Dogrywka: hordy Uncanny rosną. Przetrwaj ${ot.durationSec / 60} min, by przejść dalej`);
     playMusic(this, 'boss');
   }
 
@@ -585,6 +643,7 @@ export default class GameScene extends Phaser.Scene {
     Object.assign(run, { stageMs: 0, overtime: false, overtimeMs: 0, portalMs: 0, portalShown: false, wave: 0, nextBoss: 0, bossAnnounced: false });
     run.enemyHpMult *= 1 + sc.hpPct;
     run.spawnRateMult *= 1 + sc.spawnPct;
+    run.eliteMs = Math.min(run.eliteMs, this.eliteEveryMs()); // a stage with elites more often does not wait for the old count
     if (this.portal?.active && this.portal.def === stagePortal) this.portal.disableBody(true, true);
     for (const z of this.enemies.getChildren()) {
       if (!z.active || z.stats.isBoss) continue;
@@ -595,7 +654,8 @@ export default class GameScene extends Phaser.Scene {
     run.events = [];
     this.scheduleEvents();
     playVfx(this, 'eventStart', this.player.x, this.player.y);
-    this.scene.get('UIScene').showBanner(`ETAP ${run.stage}`, `Mocniejsi wrogowie. Bronie i pasywki: +${sc.extraLevels * (run.stage - 1)} poziomy ponad maks.`);
+    const xp = sc.xpMult[run.stage - 1], more = sc.spawnFrom[run.stage - 1] > 0 ? 'Gęściej i mocniej' : 'Mocniejsi wrogowie';
+    this.scene.get('UIScene').showBanner(`ETAP ${run.stage}`, `${more}${xp > 1 ? `, ${xp}x XP` : ''}. Bronie i pasywki: +${sc.extraLevels * (run.stage - 1)} poziomy ponad maks.`);
     if (!this.boss) playMusic(this, 'gameplay');
     return false;
   }
@@ -719,7 +779,7 @@ export default class GameScene extends Phaser.Scene {
     z.preFX?.setPadding(0);
   }
 
-  canBeElite(def) { return !def.isBoss && !def.pack && def.behavior !== 'line'; }
+  canBeElite(def) { return !def.isBoss && !def.pack && (def.behavior === 'chase' || def.behavior === 'leap'); } // no klapa, no totem
 
   // An elite of a random walking type already in the run, right at x, y (Kontrola biletów, debug).
   spawnElite(traits, x, y) {
@@ -903,7 +963,7 @@ export default class GameScene extends Phaser.Scene {
     if (z.pigeonFlock === flock) return;
     z.pigeonFlock = flock;
     playVfx(this, 'pigeonHit', z.x, z.y);
-    if (z.stats.isBoss) z.hp -= z.stats.hp * config.boss.olxDamagePct;
+    if (z.stats.isBoss) z.hp -= this.landed(z, z.stats.hp * config.boss.olxDamagePct);
     if (!z.stats.isBoss || z.hp <= 0) this.killEnemy(z);
   }
 
@@ -1015,7 +1075,8 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
     playVfx(this, 'gemPickup', gem.x, gem.y);
-    this.run.xp += gem.value * this.run.player.growth * this.run.xpMult; // Zeszyt w kratkę, Złota godzina; XP may be fractional
+    // Zeszyt w kratkę, Złota godzina, the stage's xpMult; XP may be fractional.
+    this.run.xp += gem.value * this.run.player.growth * this.run.xpMult * config.stages.xpMult[this.run.stage - 1];
     const wasPending = this.run.pendingLevelUps > 0;
     for (let need = xpToNextLevel(this.run.level); this.run.xp >= need; need = xpToNextLevel(this.run.level)) {
       this.run.xp -= need;
@@ -1127,9 +1188,15 @@ export default class GameScene extends Phaser.Scene {
     z.ramUntil = 0;
     z.powerMs = 0; // a boss's count to its power (data/bossPowers.js)
     z.powerStep = 0; // Król Bemowa: which move of his order comes next
+    z.phase = -1; // Król Bemowa's phase (data/bossPowers.js), started on his first frame
+    z.phaseLine = -Infinity; // the HP no hit takes him past (landed)
+    z.totems = 0; // his totems standing: no damage while any does
+    z.owner = null; // a totem's king
+    z.shieldTextAt = 0;
+    z.body.pushable = def.behavior !== 'stand'; // a totem is not shoved off by the crowd
     z.touchMult = 1; // an endless overtime horde hits harder
-    // Walkers get tougher as the run goes on, so late upgrades still meet resistance; the boss has its own HP.
-    z.hp = def.isBoss ? def.hp : def.hp * (1 + config.spawn.hpPerMinutePct * this.run.elapsedMs / 60000) * this.run.enemyHpMult
+    // Walkers get tougher as the run goes on, so late upgrades still meet resistance; the boss and a totem have their own HP.
+    z.hp = def.isBoss || def.behavior === 'stand' ? def.hp : def.hp * (1 + config.spawn.hpPerMinutePct * this.run.elapsedMs / 60000) * this.run.enemyHpMult
       * (1 + this.run.pressure * config.dda.hpBonus);
     z.maxHp = z.hp; // what a vampire elite heals up to
     this.run.spawned++;
@@ -1181,6 +1248,9 @@ export default class GameScene extends Phaser.Scene {
     else this.physics.moveToObject(z, this.player, speed);
   }
 
+  // Time between elites: config, Gwizdek WF-isty and plans (run.player.eliteRate), the stage.
+  eliteEveryMs() { return config.elites.everySec * 1000 / (this.run.player.eliteRate * config.stages.eliteRateMult[this.run.stage - 1]); }
+
   // Walking enemies: they push each other and freeze, squat and moonwalk. A leaper counts only between leaps.
   isWalker(z) {
     const b = z.stats.behavior;
@@ -1213,11 +1283,12 @@ export default class GameScene extends Phaser.Scene {
       // Once eliteMs is up, the next lone walker to spawn is an elite.
       const z = this.spawnPick();
       if (z && run.eliteMs <= 0 && this.canBeElite(z.stats)) {
-        run.eliteMs = config.elites.everySec * 1000 / run.player.eliteRate;
+        run.eliteMs = this.eliteEveryMs();
         this.makeElite(z, this.rollEliteTraits());
       }
       const pressure = 1 + run.pressure * config.dda.spawnBonus;
-      run.spawnCooldownMs += 1000 / (Phaser.Math.Linear(startPerSec, endPerSec, Math.min(1, run.stageMs / total) ** curvePow) * run.spawnRateMult * pressure);
+      const from = config.stages.spawnFrom[run.stage - 1], along = from + (1 - from) * Math.min(1, run.stageMs / total);
+      run.spawnCooldownMs += 1000 / (Phaser.Math.Linear(startPerSec, endPerSec, along ** curvePow) * run.spawnRateMult * pressure);
     }
 
     // Bosses walk in at their minute; the banner and the boss music come bannerSec earlier.
@@ -1316,6 +1387,7 @@ export default class GameScene extends Phaser.Scene {
     const crowdR2 = config.dda.crowdRadius ** 2, px = this.player.x, py = this.player.y;
     let crowd = 0; // enemies near Bartek, for the hidden pressure
     this.pathing.update(delta);
+    this.shieldFx.clear();
     for (const z of this.enemies.getChildren()) {
       if (!z.active) {
         if (z.shadow.visible) z.shadow.setVisible(false);
@@ -1340,6 +1412,7 @@ export default class GameScene extends Phaser.Scene {
         this.chase(z, z.speed * (moonwalk ? -1 : 1));
         z.setAngle(Math.sin(hopT * bobW + z.bobPhase) * lk.bobDeg);
       }
+      else if (z.stats.behavior === 'stand') z.setVelocity(0, 0); // a totem
       else if (Phaser.Math.Distance.Between(z.x, z.y, z.startX, z.startY) > lineRange) z.disableBody(true, true);
       else z.angle += z.stats.spinDegPerSec * delta / 1000;
       if (z.stats.isBoss) updateBossPower(this, z, delta);

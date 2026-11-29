@@ -1,7 +1,7 @@
 import { config } from '../config.js';
 
 // Enemy types. behavior: 'chase' walks at Bartek, 'line' flies straight through where he stood at spawn and leaves,
-// 'leap' walks and now and then leaps at him (systems/charge.js). pack: spawns as a group (config packMin/packMax).
+// 'leap' walks and now and then leaps at him (systems/charge.js), 'stand' stays where it rose (Król Bemowa's totem). pack: spawns as a group (config packMin/packMax).
 // texture is a key in config.textures; the sprite is scaled to that entry's height when it has one.
 // gem is a key in config.xp.gems: the kind (and so the XP value) it drops. name, description: the Bestiariusz in the gym.
 // Walking enemies are Bartek variants; the later ones are stronger.
@@ -18,6 +18,8 @@ const regular = [
   { id: 'klapa', name: 'Klapa', description: 'Klapa bagażnika, leci prosto. Kto oberwie, ma bliznę.', ...e.klapa, behavior: 'line', isBoss: false, texture: 'klapa', gem: 'blue', leavesScar: true, touchVfx: 'klapaClang' },
   // Nightskating (data/events.js) sends them in rows; GameScene's 'line' movement, the event sets their direction.
   { id: 'skater', name: 'Rolkarz', description: 'Zombie na rolkach. Jedzie prosto, nie skręca.', ...e.skater, behavior: 'line', isBoss: false, texture: 'zombie', gem: 'blue' },
+  // Król Bemowa raises them at every phase (data/bossPowers.js); drawn in BootScene, not a Bartek: it does not walk.
+  { id: 'totem', name: 'Totem Króla', description: 'Osłania Króla Bemowa. Dopóki stoi, król nie czuje ciosów.', ...e.totem, behavior: 'stand', isBoss: false, texture: 'totem', gem: 'yellow' },
 ];
 
 // Bosses (config.boss.list): their base type, bigger and stronger; behavior, texture and extra numbers come from the base.

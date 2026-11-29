@@ -1683,6 +1683,60 @@ Trzy prośby autora: Wyzwanie dnia z mniejszą liczbą informacji i zabawniejszy
   - w konsoli tylko znane błędy 404.
 - **Nie sprawdzone:** prawdziwy telefon (pomiary są z komputera; na telefonie proporcje powinny być podobne, a czasy kilka razy dłuższe). Dzisiejsza tabela dnia może mieszać rundy sprzed aktualizacji (plan i zakład) i po niej (zasada).
 
+### 87. Ogłoszenie na środku, gęstszy etap 2, Duch Bemowa (krok 111)
+
+Trzy uwagi autora: ogłoszenie OLX nie jest na środku ekranu; etap 2 jest za prosty, nudny i poziomy wbijają się za wolno; przy portalu komunikat w stylu „wskakuj w portal albo zmierz się z Duchem Bemowa”.
+
+- **Ogłoszenie OLX na środku** (`src/systems/olx.js`): karta i przelot gołębi liczyły środek z pełnego ekranu, a warstwa HUD jest powiększana o Wielkość interfejsu od lewego górnego rogu. Przy wielkości innej niż 100% karta uciekała w prawo i w dół. Teraz biorą ekran HUD-u (`UIScene.vw`, `vh`), jak reszta HUD-u.
+- **Etap 2** (liczby w `config.stages`, tablice po etapach):
+  - **`spawnFrom`** `[0, 0.5, 0]`: etap 2 zaczyna krzywą spawnu (`config.spawn`) od połowy, a nie od zera. Dotąd każdy etap wracał do 1,2 wroga na sekundę, więc po portalu była pusta ulica. Teraz etap 2 startuje od ok. 8 wrogów na sekundę i dochodzi do 18 pod koniec;
+  - **`xpMult`** `[1, 2, 1]`: kryształy dają w etapie 2 dwa razy więcej XP (poziomy około 30 kosztują kilkaset XP), mnożone razem z Zeszytem w kratkę i Złotą godziną;
+  - **`eliteRateMult`** `[1, 2, 1]`: elita co 20 s zamiast co 40 s (razem z Gwizdkiem WF-isty i planami, `GameScene.eliteEveryMs`). Licznik elity skraca się przy wejściu w etap, żeby pierwsza nie czekała starych 40 s;
+  - baner etapu: „Gęściej i mocniej, 2x XP. Bronie i pasywki: +2 poziomy ponad maks.”;
+  - etap 3 (Król Bemowa) bez zmian.
+- **Duch Bemowa:** dogrywka po przegapionym portalu nazywa się w banerach Duchem Bemowa:
+  - portal: „WSKAKUJ W PORTAL!” / „10 s na etap 2. Albo zostań i zmierz się z Duchem Bemowa”;
+  - portal ostatniego etapu: „MAPA ZALICZONA” / „Wskakuj w portal (10 s) i wracaj z wygraną albo zmierz się z Duchem Bemowa”;
+  - start dogrywki: „DUCH BEMOWA” / „Dogrywka: hordy Uncanny rosną…” (w ostatnim etapie „Dogrywka bez końca: …”).
+  - HUD i ekran końca dalej mówią „dogrywka”.
+- **Co nowego:** wpis 111 „Gęstszy etap 2”.
+- **Sprawdzone w przeglądarce (bez zapisu postępu, bez statystyk, bez logowania):**
+  - ogłoszenie przy Wielkości interfejsu 130%: środek karty dokładnie na środku ekranu (360, 640 przy 720 × 1280), potem przelot gołębi bez błędów;
+  - spawn w pierwszych 25 s: etap 1 ok. 1,3 wroga na sekundę, etap 2 ok. 8,5 (przed krokiem ok. 1,6); w etapie 2 elita po 20 s;
+  - czerwony kryształ w etapie 2 daje 50 XP zamiast 25;
+  - teksty banerów portalu i dogrywki w obu wariantach; baner portalu na wąskim ekranie łamie się na dwie linie;
+  - w konsoli tylko znane błędy 404 (opcjonalne `golab.png` i `muchacho.mp3`).
+- **Nie sprawdzone:** pełny etap 2 z prawdziwym buildem od etapu 1 (tempo poziomów to szacunek: przy gęstszym spawnie i 2x XP ok. pół minuty na poziom zamiast kilku minut). Telefon.
+
+### 88. Król Bemowa: trzy fazy i totemy (krok 112)
+
+Prośba autora: Król Bemowa mocniejszy, kilka faz i totem obronny w okolicy, który trzeba zniszczyć, zanim da się bić króla. Ustalone przed krokiem: 3 fazy (progi 66% i 33% HP), totemy na start każdej fazy (1, 2, potem 3).
+
+- **Mocniejszy:** 70 000 HP zamiast 50 000 (`config.boss.giant.hp`), a każda faza bije mocniej, szybciej i z krótszą przerwą między ruchami.
+- **Fazy** (`config.boss.powers.giant.phases`, logika w `src/data/bossPowers.js`): faza trwa od swojego `hpPct` maksymalnego HP do progu następnej. Każda ma własną kolejkę ruchów (`order`), mnożnik przerwy (`every`), obrażeń (`damage`) i szybkości chodu (`speed`):
+  - **faza 1** (100–66%): 1 totem; fale wstrząsów, deszcz kostki, krzyż laserów, skok, jak dotąd;
+  - **faza 2** (66–33%): 2 totemy; ruchy co 0,8 przerwy, obrażenia 1,25x, chód 1,15x i nowy ruch **przyzwanie**: 10 Super Bartków i Klaunów wstaje w kręgu wokół króla (`summon`, pod limitem wrogów);
+  - **faza 3** (33–0%): 3 totemy; ruchy co 0,65 przerwy, obrażenia 1,5x, chód 1,3x, przyzwanie i podwójny deszcz kostki w kolejce.
+  - Żaden cios nie zbija króla poniżej progu następnej fazy (`GameScene.landed`): HP staje na progu, a w następnej klatce zaczyna się faza z nowymi totemami. Nie da się przeskoczyć fazy jednym mocnym trafieniem.
+  - Baner fazy: „KRÓL BEMOWA: FAZA 2” / „Rozbij 2 totemy. Król przyzywa świtę i bije mocniej” (faza 3: „…wpada w szał: szybciej i mocniej”). Faza 1 ma zwykły baner bossa, a jego podpowiedź zaczyna się od „Najpierw rozbij totem, który go osłania”.
+- **Totem Króla** (`enemies.js` id `totem`, liczby w `config.enemies.totem` i `config.boss.totem`, tekstura rysowana w `BootScene`: kamienny słup z koroną i świecącymi oczami):
+  - staje `dist` (330 px) od Bartka, totemy jednej fazy równo dookoła niego, każdy na suchym miejscu (to samo szukanie co portal, teraz wspólne `GameScene.drySpot`);
+  - nowe zachowanie wroga `stand`: nie chodzi, nie gryzie (0 obrażeń za dotyk), tłum go nie przepycha, HP stałe (4000, nie rośnie z czasem rundy), nie zostaje elitą; trafiają go wszystkie bronie jak zwykłego wroga, czołg i gołębie z ogłoszenia rozbijają go od razu;
+  - póki stoi choć jeden totem, król nie traci HP od niczego (broń, czołg, gołębie): przy trafieniu pokazuje się „Osłona” (najwyżej co 400 ms), wokół króla pulsuje niebieski pierścień, a od oczu każdego totemu biegnie do niego wiązka. Pasek bossa jest niebieski, z dopiskiem „KRÓL BEMOWA: OSŁONA”;
+  - ostatni rozbity totem: baner „OSŁONA PADŁA” / „Bij króla!”;
+  - totem jest w Bestiariuszu („Totem Króla”) i liczy się jako zabity wróg (żółty kryształ).
+- **Kontynuacja rundy:** wznowiony król zaczyna fazę, w której jest jego HP, z jej totemami (totemy same nie są zapisywane).
+- **Debug:** `debug.giantPhaseKey`: klawisz H rozbija totemy króla i zbija go do progu następnej fazy (razem z `debug.startStage: 3`).
+- **Co nowego:** wpis 112 „Król Bemowa w trzech fazach”.
+- **Sprawdzone w przeglądarce (bez zapisu postępu, bez statystyk, bez logowania):**
+  - etap 3 od razu: król wchodzi po 4 s z 1 totemem 330 px od Bartka; trafienie za 99 999 nie zabiera mu nic, dotyk totemu nie rani Bartka; pasek „KRÓL BEMOWA: OSŁONA” na niebiesko; na zrzucie totem, wiązka i pierścień;
+  - rozbity totem: „OSŁONA PADŁA”; cios za milion zatrzymuje HP na 46 200 (66%), kolejny nie zabiera nic, w następnej klatce faza 2: 2 totemy, baner, chód 80,5 zamiast 70; przyzwanie dodało 10 wrogów;
+  - tak samo faza 3 (3 totemy, chód 91); czołg i gołębie nie ranią osłoniętego króla; po rozbiciu totemów król ginie, mapa zaliczona, portal z wygraną;
+  - wznowiony król z 30 000 / 70 000 HP: od razu faza 2 i 2 totemy;
+  - zwykły wróg bez zmian (pełne obrażenia, dalej przepychany); totem nie może zostać elitą;
+  - 25 s zwykłej gry z czterema broniami: bez błędów w konsoli.
+- **Nie sprawdzone:** prawdziwa walka z buildem z etapów 1–2: HP króla (70 000) i totemu (4000) to dalej zgadywanie, bo nikt jeszcze nie doszedł do etapu 3. Bronie celujące w najbliższego wroga nie wybierają totemu same, trzeba do niego podejść. Telefon.
+
 Te decyzje pozwolą dodać wersję 2 bez przebudowy kodu.
 
 - **Sceny:** `BootScene` (ładowanie), `GameScene` (gra), `UIScene` (HUD jako osobna warstwa), `LevelUpScene` (karty), `GameOverScene`.

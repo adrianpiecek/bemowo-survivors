@@ -158,6 +158,20 @@ export default class BootScene extends Phaser.Scene {
     g.fillStyle(kl.color).fillRect(0, 0, kl.width, kl.height);
     g.lineStyle(kl.borderWidth, kl.borderColor).strokeRect(0, 0, kl.width, kl.height);
     g.generateTexture('klapa', kl.width, kl.height).clear();
+    // Król Bemowa's totem: a wide base, a pillar narrowing up with a dark side, two glowing eyes and a rune, a crown.
+    const tm = t.totem, tw = tm.width, th = tm.height, crownH = th * 0.16;
+    g.fillStyle(tm.dark).fillRect(0, th * 0.86, tw, th * 0.14);
+    g.fillStyle(tm.stone).fillTriangle(tw * 0.12, th * 0.88, tw * 0.88, th * 0.88, tw * 0.5, crownH * 0.6)
+      .fillRect(tw * 0.18, crownH, tw * 0.64, th * 0.86 - crownH);
+    g.fillStyle(tm.dark).fillRect(tw * 0.62, crownH, tw * 0.2, th * 0.86 - crownH); // the side in shade
+    g.lineStyle(3, tm.border).strokeRect(tw * 0.18, crownH, tw * 0.64, th * 0.86 - crownH).strokeRect(0, th * 0.86, tw, th * 0.14);
+    g.fillStyle(tm.crown).fillRect(tw * 0.16, crownH * 0.55, tw * 0.68, crownH * 0.5)
+      .fillTriangle(tw * 0.16, crownH * 0.6, tw * 0.28, 0, tw * 0.4, crownH * 0.6)
+      .fillTriangle(tw * 0.38, crownH * 0.6, tw * 0.5, 0, tw * 0.62, crownH * 0.6)
+      .fillTriangle(tw * 0.6, crownH * 0.6, tw * 0.72, 0, tw * 0.84, crownH * 0.6);
+    g.fillStyle(tm.glow).fillCircle(tw * 0.36, th * 0.32, tw * 0.07).fillCircle(tw * 0.64, th * 0.32, tw * 0.07)
+      .fillRect(tw * 0.46, th * 0.46, tw * 0.08, th * 0.26).fillRect(tw * 0.34, th * 0.55, tw * 0.32, th * 0.05);
+    g.generateTexture('totem', tw, th).clear();
 
     // Żabka shop: a wall, a green awning with white stripes, a door between two windows, a dark outline.
     const zs = t.zabkaShop, zw = zs.width, zh = zs.height, ah = zs.awningHeight;

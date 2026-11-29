@@ -10,4 +10,6 @@ export const news = [
   { version: 108, title: 'Król Bemowa', text: 'W 2. i 3. etapie bronie i pasywki wbijają wyższe poziomy. Etap 3 to jeden olbrzymi boss od pierwszej sekundy: fale wstrząsów, deszcz kostki brukowej, krzyż laserów i skoki. Kilku bossów naraz ma paski obok siebie.' },
   { version: 109, title: 'Kontynuuj', text: 'Zamknięta karta albo zablokowany telefon nie kończą już rundy: w menu jest przycisk Kontynuuj. Wracasz z całym buildem na pustą ulicę, ale taka runda nie trafia do tabeli wyników.' },
   { version: 110, title: 'Zasada dnia', text: 'Wyzwanie dnia ma co dzień inną zasadę, np. Armia słabeuszy, Giganci albo Szklane działo. Wrogowie obchodzą fosę na Forcie Bema mostami, a gra działa płynniej.' },
+  { version: 111, title: 'Gęstszy etap 2', text: 'Etap 2 zaczyna się od tłumu, a nie od pustej ulicy: więcej wrogów, elita co 20 s i podwójne XP z kryształów. Przy portalu wybierasz: wskakujesz albo mierzysz się z Duchem Bemowa. Ogłoszenie z gołębiami jest na środku ekranu.' },
+  { version: 112, title: 'Król Bemowa w trzech fazach', text: 'Król Bemowa jest mocniejszy i walczy w trzech fazach. Na start każdej stawia totemy, a dopóki one stoją, nie czuje ciosów: najpierw rozbij totemy, potem bij króla. W drugiej fazie przyzywa świtę, w trzeciej wpada w szał.' },
 ];
