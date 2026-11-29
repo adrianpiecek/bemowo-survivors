@@ -3,7 +3,7 @@ import { xpToNextLevel, formatTime, save } from '../state.js';
 import { isEffectActive } from '../systems/effects.js';
 import { pickups } from '../data/pickups.js';
 import { events } from '../data/events.js';
-import { font, drawPanel, drawBar, keyHint } from '../systems/ui.js';
+import { font, drawPanel, drawBar, keyHint, strokeRounded, setColor, fillDisc, strokeDisc } from '../systems/ui.js';
 import { openSettings } from './SettingsScene.js';
 import { evolutionReady } from '../systems/cards.js';
 import { pressureBonus } from '../state.js';
@@ -196,8 +196,8 @@ export default class UIScene extends Phaser.Scene {
 
     // Level badge: a blue disc with a white rim behind the level number.
     const iconX = config.ui.margin + h.padding + h.iconSize / 2;
-    this.levelBadge.clear().fillStyle(h.levelColor).fillCircle(iconX, this.rowY[1], h.iconSize / 2)
-      .lineStyle(2, 0xffffff).strokeCircle(iconX, this.rowY[1], h.iconSize / 2);
+    strokeDisc(fillDisc(this.levelBadge.clear().fillStyle(h.levelColor), iconX, this.rowY[1], h.iconSize / 2)
+      .lineStyle(2, 0xffffff), iconX, this.rowY[1], h.iconSize / 2);
 
     // setText skips the redraw when the string is unchanged, so calling it every frame is cheap.
     this.hpText.setText(`${pl.hp} / ${pl.maxHp}`);
@@ -206,11 +206,10 @@ export default class UIScene extends Phaser.Scene {
     // +999 so the clock shows 10:00 at the start instead of 9:59.
     const ot = config.stages.overtime, sh = config.ui.stageHud;
     const endless = r.overtime && r.stage >= config.stages.count; // counts up: it never ends
-    this.timeText.setText(endless ? formatTime(r.overtimeMs)
-      : formatTime((r.overtime ? ot.durationSec * 1000 - r.overtimeMs : config.run.durationSec * 1000 - r.stageMs) + 999))
-      .setColor(r.overtime ? sh.overtimeColor : '#ffffff');
-    this.stageText.setText(endless ? 'Dogrywka bez końca' : r.overtime ? `Dogrywka, etap ${r.stage}/${config.stages.count}` : `Etap ${r.stage}/${config.stages.count}`)
-      .setColor(r.overtime ? sh.overtimeColor : sh.color);
+    setColor(this.timeText, r.overtime ? sh.overtimeColor : '#ffffff').setText(endless ? formatTime(r.overtimeMs)
+      : formatTime((r.overtime ? ot.durationSec * 1000 - r.overtimeMs : config.run.durationSec * 1000 - r.stageMs) + 999));
+    setColor(this.stageText, r.overtime ? sh.overtimeColor : sh.color)
+      .setText(endless ? 'Dogrywka bez końca' : r.overtime ? `Dogrywka, etap ${r.stage}/${config.stages.count}` : `Etap ${r.stage}/${config.stages.count}`);
     this.killsText.setText(r.kills);
     this.coinText.setText(r.coinProtein);
     this.bCoinText.setText(r.bCoins);
@@ -265,7 +264,7 @@ export default class UIScene extends Phaser.Scene {
           icon: this.add.image(x + wh.size / 2, y + wh.size / 2, it.def.icon).setDisplaySize(wh.iconSize, wh.iconSize),
           level: this.add.text(bx, by, '', font(wh.fontSize, { fontStyle: 'bold' })).setOrigin(0.5).setDepth(2),
         };
-        badges.fillStyle(config.ui.hud.levelColor).fillCircle(bx, by, wh.badgeRadius).lineStyle(2, 0xffffff).strokeCircle(bx, by, wh.badgeRadius);
+        strokeDisc(fillDisc(badges.fillStyle(config.ui.hud.levelColor), bx, by, wh.badgeRadius).lineStyle(2, 0xffffff), bx, by, wh.badgeRadius);
         this.weaponHud[key].level.setText(it.level);
         if (it.evolved) this.weaponHud[key].icon.setTexture(it.def.evolution.icon).setDisplaySize(wh.iconSize, wh.iconSize);
       }
@@ -274,8 +273,8 @@ export default class UIScene extends Phaser.Scene {
     const frames = this.readyFrames.clear().lineStyle(wh.readyWidth, wh.readyColor), r = config.ui.panel.radius;
     for (const w of ready) {
       const wi = this.run.weapons.indexOf(w), pi = this.run.passives.findIndex((p) => p.def.id === w.def.evolution.passive);
-      frames.strokeRoundedRect(m + wi * (wh.size + wh.gap), rows[0][2], wh.size, wh.size, r);
-      frames.strokeRoundedRect(m + pi * (wh.size + wh.gap), rows[1][2], wh.size, wh.size, r);
+      strokeRounded(frames, m + wi * (wh.size + wh.gap), rows[0][2], wh.size, wh.size, r);
+      strokeRounded(frames, m + pi * (wh.size + wh.gap), rows[1][2], wh.size, wh.size, r);
     }
   }
 

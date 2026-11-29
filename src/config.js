@@ -2,7 +2,7 @@ export const config = {
   // portrait (the default); landscape sizes are in `layouts`. Portrait on a phone taller than 9:16 grows up to maxHeight
   // instead of black bars (systems/layout.js gameHeight); resizeMs: how long the window stays still before it applies.
   game: { width: 720, height: 1280, maxHeight: 1600, resizeMs: 300, background: '#000000' },
-  version: 109, // the step number, shown in the menu's corner as v0.<version>; every step raises it
+  version: 110, // the step number, shown in the menu's corner as v0.<version>; every step raises it
   // critChance: share of hits that crit, critMult: a crit's damage multiplier (passives Goggins and Limp Bizkit add to them).
   // maxHp: 100 until step 72; lower so Gainer, Dokładka and the gym's HP matter more.
   // maxHp 80 -> 100 and invulnMs 500 -> 700 in step 107: playtest runs on the easiest level ended at 1:35 and 5:21.
@@ -316,6 +316,9 @@ export const config = {
   // and the run's average pressure * proteinPct to its protein (never less protein for an average below 0).
   dda: { sampleSec: 5, windowSec: 30, startSec: 60, graceSec: 20, crowdRadius: 300, calmCrowd: 8, busyCrowd: 30,
     calmPct: 0.1, hurtPct: 0.3, lowHpPct: 0.35, upPerMin: 0.2, downPerMin: 0.2, min: -0.5, max: 1, spawnBonus: 1, hpBonus: 0.4, proteinPct: 0.3 },
+  // Walkers around water (systems/pathing.js): a grid of `cell` px out to `radius` px around Bartek, made again every
+  // everyMs; water counts clearance px wider (a bridge, 84 px, keeps one free column of cells).
+  pathing: { cell: 32, radius: 1200, everyMs: 250, clearance: 14 },
   wave: { everySec: 60, baseCount: 8, perWave: 5 }, // a ring of extra enemies all around Bartek, bigger each time (45 s and +8 before step 107)
   // XP gems: each enemy type drops one kind (data/enemies.js), the kind sets the value.
   // XP to the next level: baseToLevel + perLevel * (level - 1) + perLevelSq * (level - 1)^2.
@@ -389,10 +392,19 @@ export const config = {
   // Konto (systems/online.js): the Firebase SDK from `sdk` (one pinned version), loaded startDelayMs after the game starts;
   // the progress goes to the cloud uploadDelayMs after the last save write. A nick: nickMin-nickMax letters, digits or _.
   // Wyzwanie dnia (systems/daily.js, DailyScene): one run a day, the same for everyone; the day goes by Polish time
-  // (timeZone). The day draws the map (locked ones too), a difficulty level up to maxDifficulty, a plan, one Zakład z Unc
-  // at betLevel, the starting weapon, the order the enemy types arrive in and each wave's type. No gym, no player's bets,
-  // every weapon and passive can drop. Only the first run of the day counts. fetchMax: the most entries a day's table reads.
-  daily: { timeZone: 'Europe/Warsaw', maxDifficulty: 3, betLevel: 1, fetchMax: 500, wavesShown: 4 },
+  // (timeZone). The day draws the map (locked ones too), a difficulty level up to maxDifficulty, the starting weapon and
+  // one rule of the day (data/dailyRules.js, numbers in `rules`). No gym, no plan, no bets, every weapon and passive can
+  // drop. Only the first run of the day counts. fetchMax: the most entries a day's table reads.
+  daily: { timeZone: 'Europe/Warsaw', maxDifficulty: 3, fetchMax: 500,
+    rules: {
+      weaklings: { types: ['zombie', 'runner', 'goblin'], spawnMult: 3 }, // only these types come (waves too), spawnMult x as many
+      giants: { scale: 1.5, hpMult: 3, spawnMult: 0.5, xpMult: 2 }, // walkers (not bosses) scale x as big, hpMult x HP; XP from gems x xpMult
+      glassCannon: { damageMult: 2, hpMult: 0.5 }, // Bartek's damage and max HP
+      turbo: { playerSpeedMult: 1.3, enemySpeedMult: 1.5 },
+      elites: { rateMult: 5 }, // elites come rateMult x as often (elites.everySec / rateMult)
+      tiny: { scale: 0.6, speedMult: 1.2 }, // Bartek's size and hitbox, his speed; no healing pickups
+      bossRush: { earlierSec: 60 }, // bosses in pairs (plans.pair) and earlierSec sooner
+    } },
   online: { sdk: 'https://www.gstatic.com/firebasejs/12.6.0', startDelayMs: 1500, uploadDelayMs: 3000, nickMin: 3, nickMax: 16 },
   // Etapy: a map is `count` stages of run.durationSec each, all the boss slots in every one. Once the last slot's boss (and
   // every other boss) is dead, a portal stands portal.dist px from Bartek for portal.sec. Walking in starts the next stage
@@ -445,6 +457,7 @@ export const config = {
     forcePlan: null, // a plan id (e.g. 'lazy'): every run but the very first starts with it, no plan screen; unlocked in the save
     dailyDay: null, // a day 'YYYY-MM-DD': Wyzwanie dnia is that day's (its draw only: the server keeps such a run off the table)
     dailyReplay: false, // true: Wyzwanie dnia can be started again on this device the same day
+    dailyRule: null, // a rule id (data/dailyRules.js, e.g. 'giants'): Wyzwanie dnia has that rule whatever the day, off the day's table
     showNews: false, // true: Co nowego shows on every page load (the latest entries, even if seen)
     evolveKey: false, // true: E puts every carried weapon at its max level and gives its evolution passive; the next chest (P with pickupKey) evolves
     eliteKey: false, // true: the L key spawns an elite next to Bartek, each press with the next trait
@@ -613,7 +626,9 @@ export const config = {
     font: '"NotJam", "Trebuchet MS", "Segoe UI", Roboto, Arial, sans-serif',
     fontKey: 'NotJam',
     fontFile: './assets/font/Not%20Jam%20Mono%20Clean%2016.ttf',
-    // Drawn UI (systems/ui.js): panels, bars and buttons with rounded corners and a drop shadow.
+    // Drawn UI (systems/ui.js): panels, bars and buttons with rounded corners and a drop shadow; each corner is
+    // cornerSteps straight segments (a polygon is far cheaper to draw in WebGL than Phaser's own rounded rectangle).
+    cornerSteps: 5,
     panel: { color: 0x14161c, alpha: 0.75, radius: 10, borderColor: 0xffffff, borderAlpha: 0.18, borderWidth: 2, shadow: 3, shadowAlpha: 0.4 },
     bar: { radius: 6, bg: 0x000000, bgAlpha: 0.6, borderColor: 0x000000, borderWidth: 2, shineAlpha: 0.3 },
     button: { fontSize: 28, padX: 28, padY: 12, radius: 12, shadow: 4, pressScale: 0.94, pressMs: 70,

@@ -3,7 +3,7 @@ import { upgrades, overflowUpgrades } from '../data/upgrades.js';
 import { weapons } from '../data/weapons.js';
 import { passives } from '../data/passives.js';
 import { save } from '../state.js';
-import { font, drawPanel, keyHint } from './ui.js';
+import { font, drawPanel, keyHint, setColor } from './ui.js';
 
 // Upgrade cards, shared by the level-up screen and the boss chest.
 
@@ -159,7 +159,7 @@ export function makeCard(scene, i, n, onClick) {
     const f = up.evolution ? { color: c.evolutionColor, name: up.levelText } : rarity;
     frame = f && { color: f.color, width: c.rarityBorderWidth };
     draw(frame);
-    box.label.setText(f ? f.name.toUpperCase() : '').setColor(f ? rarityHex(f) : '#ffffff');
+    setColor(box.label, f ? rarityHex(f) : '#ffffff').setText(f ? f.name.toUpperCase() : '');
     box.name.setText(up.name);
     box.foot.setText(foot);
     box.badge.setVisible(/^NOWA/.test(up.levelText ?? ''));

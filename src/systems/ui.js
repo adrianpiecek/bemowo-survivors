@@ -35,12 +35,48 @@ export function dim(scene) {
   return scene.add.rectangle(width / 2, height / 2, width * 3, height * 3, 0x000000, config.ui.dimAlpha);
 }
 
+// A rounded rectangle as a polygon, config.ui.cornerSteps segments a corner; r is a number or { tl, tr, br, bl }.
+// Phaser's own fillRoundedRect and strokeRoundedRect cost about 27 times as much in WebGL: every frame they turn each
+// corner into 100 points and triangulate them again, so the HUD alone took longer than the whole street (step 110).
+function roundedPoints(x, y, w, h, r) {
+  const n = config.ui.cornerSteps, max = Math.min(w, h) / 2, pts = [];
+  const rr = typeof r === 'number' ? { tl: r, tr: r, br: r, bl: r } : r;
+  const corners = [[rr.tl, x, y, Math.PI], [rr.tr, x + w, y, -Math.PI / 2], [rr.br, x + w, y + h, 0], [rr.bl, x, y + h, Math.PI / 2]];
+  const add = (px, py) => {
+    const last = pts[pts.length - 1];
+    if (!last || Math.abs(last.x - px) > 0.01 || Math.abs(last.y - py) > 0.01) pts.push({ x: px, y: py }); // no zero-length side
+  };
+  for (const [r0, px, py, a0] of corners) { // clockwise from the top left
+    const cr = Math.min(Math.max(r0, 0), max), cx = px + (px === x ? cr : -cr), cy = py + (py === y ? cr : -cr);
+    for (let i = 0; i <= (cr > 0 ? n : 0); i++) {
+      const a = a0 + (Math.PI / 2) * (i / n);
+      add(cx + Math.cos(a) * cr, cy + Math.sin(a) * cr);
+    }
+  }
+  if (pts.length > 1 && Math.abs(pts[0].x - pts.at(-1).x) < 0.01 && Math.abs(pts[0].y - pts.at(-1).y) < 0.01) pts.pop();
+  return pts;
+}
+export const fillRounded = (g, x, y, w, h, r) => g.fillPoints(roundedPoints(x, y, w, h, r), true);
+export const strokeRounded = (g, x, y, w, h, r) => g.strokePoints(roundedPoints(x, y, w, h, r), true, true);
+// A circle the same way, cornerSteps x 4 sides.
+function circlePoints(x, y, r) {
+  const n = config.ui.cornerSteps * 4;
+  return Array.from({ length: n }, (_, i) => ({ x: x + Math.cos((i / n) * Math.PI * 2) * r, y: y + Math.sin((i / n) * Math.PI * 2) * r }));
+}
+export const fillDisc = (g, x, y, r) => g.fillPoints(circlePoints(x, y, r), true);
+export const strokeDisc = (g, x, y, r) => g.strokePoints(circlePoints(x, y, r), true, true);
+
+// Phaser draws a Text again (and sends it to the GPU) on every setColor and setFontSize, the size also measuring the
+// font anew, even when nothing changes; these skip a call that would change nothing.
+export const setColor = (t, color) => (t.style.color === color ? t : t.setColor(color));
+export const setFontSize = (t, size) => (t.style.fontSize === `${size}px` ? t : t.setFontSize(size));
+
 // Rounded panel with a drop shadow, drawn into g (the caller clears g when it redraws).
 export function drawPanel(g, x, y, w, h, style = {}) {
   const p = { ...config.ui.panel, ...style };
-  g.fillStyle(0x000000, p.shadowAlpha).fillRoundedRect(x + p.shadow, y + p.shadow, w, h, p.radius);
-  g.fillStyle(p.color, p.alpha).fillRoundedRect(x, y, w, h, p.radius);
-  if (p.borderWidth) g.lineStyle(p.borderWidth, p.borderColor, p.borderAlpha).strokeRoundedRect(x, y, w, h, p.radius);
+  fillRounded(g.fillStyle(0x000000, p.shadowAlpha), x + p.shadow, y + p.shadow, w, h, p.radius);
+  fillRounded(g.fillStyle(p.color, p.alpha), x, y, w, h, p.radius);
+  if (p.borderWidth) strokeRounded(g.lineStyle(p.borderWidth, p.borderColor, p.borderAlpha), x, y, w, h, p.radius);
 }
 
 export function panel(scene, x, y, w, h, style) {
@@ -52,14 +88,14 @@ export function panel(scene, x, y, w, h, style) {
 // Rounded bar: dark track, coloured fill (0..1) with a light stripe on top, dark border.
 export function drawBar(g, x, y, w, h, fill, color) {
   const b = config.ui.bar, r = Math.min(b.radius, h / 2), fw = w * Phaser.Math.Clamp(fill, 0, 1);
-  g.fillStyle(b.bg, b.bgAlpha).fillRoundedRect(x, y, w, h, r);
+  fillRounded(g.fillStyle(b.bg, b.bgAlpha), x, y, w, h, r);
   if (fw > 0) {
     // A fill thinner than the corners is drawn as a plain rectangle, a rounded one would bulge out of the track.
     if (fw < r * 2) g.fillStyle(color).fillRect(x, y + 1, fw, h - 2);
-    else g.fillStyle(color).fillRoundedRect(x, y, fw, h, r);
+    else fillRounded(g.fillStyle(color), x, y, fw, h, r);
     if (fw > r * 2) g.fillStyle(0xffffff, b.shineAlpha).fillRect(x + r, y + 2, fw - r * 2, Math.max(1, h * 0.25));
   }
-  g.lineStyle(b.borderWidth, b.borderColor).strokeRoundedRect(x, y, w, h, r);
+  strokeRounded(g.lineStyle(b.borderWidth, b.borderColor), x, y, w, h, r);
 }
 
 // Rows of a window split into pages: as many as fit in `room` px (less the pager when one page is not enough).
@@ -101,11 +137,11 @@ export function button(scene, x, y, label, onClick, opts = {}) {
   const draw = () => {
     const l = look();
     g.clear();
-    g.fillStyle(0x000000, 0.4).fillRoundedRect(-w / 2 + b.shadow, -h / 2 + b.shadow, w, h, b.radius);
-    g.fillStyle(hover ? l.hover : l.color).fillRoundedRect(-w / 2, -h / 2, w, h, b.radius);
-    g.fillStyle(0xffffff, 0.15).fillRoundedRect(-w / 2 + 3, -h / 2 + 3, w - 6, h / 2 - 3, { tl: b.radius - 3, tr: b.radius - 3, bl: 0, br: 0 });
-    g.lineStyle(2, l.border).strokeRoundedRect(-w / 2, -h / 2, w, h, b.radius);
-    text.setColor(l.text);
+    fillRounded(g.fillStyle(0x000000, 0.4), -w / 2 + b.shadow, -h / 2 + b.shadow, w, h, b.radius);
+    fillRounded(g.fillStyle(hover ? l.hover : l.color), -w / 2, -h / 2, w, h, b.radius);
+    fillRounded(g.fillStyle(0xffffff, 0.15), -w / 2 + 3, -h / 2 + 3, w - 6, h / 2 - 3, { tl: b.radius - 3, tr: b.radius - 3, bl: 0, br: 0 });
+    strokeRounded(g.lineStyle(2, l.border), -w / 2, -h / 2, w, h, b.radius);
+    setColor(text, l.text);
   };
   c.setInteractive({ useHandCursor: true })
     .on('pointerover', () => { hover = variant !== 'disabled'; draw(); })

@@ -9,7 +9,7 @@ import { plans } from '../data/plans.js';
 import { elites } from '../data/elites.js';
 import { applyDifficulty, mapById, enemyName } from '../data/maps.js';
 import { events } from '../data/events.js';
-import { font } from '../systems/ui.js';
+import { font, setColor, setFontSize } from '../systems/ui.js';
 import { evolutionReady } from '../systems/cards.js';
 import { applyBets } from '../data/bets.js';
 import { updateEffects, isEffectActive, changedFields } from '../systems/effects.js';
@@ -18,9 +18,10 @@ import { updateLeaper } from '../systems/charge.js';
 import { bossHint, updateBossPower } from '../data/bossPowers.js';
 import { playVfx } from '../systems/vfx.js';
 import { createMap } from '../systems/map.js';
+import { createPathing } from '../systems/pathing.js';
 import { playSfx, playMusic } from '../systems/audio.js';
 import { bartkowanie, doBartkowanie } from '../data/bartkowanie.js';
-import { dailySetup, applyDailyBet } from '../systems/daily.js';
+import { dailySetup, dailyRule } from '../systems/daily.js';
 import { openSettings } from './SettingsScene.js';
 
 export default class GameScene extends Phaser.Scene {
@@ -32,7 +33,7 @@ export default class GameScene extends Phaser.Scene {
   create(data = {}) {
     const snap = data.resume;
     const daily = !snap && data.daily ? { ...dailySetup(data.daily), ranked: !!data.ranked } : null;
-    const plan = !snap && plans.find((p) => p.id === (daily?.plan ?? data.plan));
+    const plan = !snap && plans.find((p) => p.id === data.plan); // none in Wyzwanie dnia
     if (snap) this.run = runFromSave(snap);
     else {
       clearRunSave(); // a new run replaces the interrupted one
@@ -45,7 +46,7 @@ export default class GameScene extends Phaser.Scene {
         plan.apply(this.run.player, this.run);
         this.run.player.hp = this.run.player.maxHp;
       }
-      if (daily) applyDailyBet(this.run); // the day's bet instead of the player's
+      if (daily) dailyRule(daily).apply(this.run); // the rule of the day instead of a plan and the player's bets
       else applyBets(this.run); // Zakłady z Unc: enemies, spawn, bosses, pickups, cards
       applyDifficulty(this.run, daily?.difficulty ?? this.registry.get('difficulty') ?? 1); // the map's level from MapScene
     }
@@ -59,6 +60,7 @@ export default class GameScene extends Phaser.Scene {
     this.playerShadow = this.add.image(0, 0, 'shadow').setDepth(lk.shadowDepth).setAlpha(lk.shadowAlpha);
     this.map = createMap(this);
     this.map.update(0);
+    this.pathing = createPathing(this);
     this.baseScale = config.textures.bartek.height / this.player.height;
     this.tankScale = config.textures.tank.height / this.textures.getFrame('tank').height;
     this.player.setScale(this.baseScale).setDepth(1);
@@ -73,12 +75,13 @@ export default class GameScene extends Phaser.Scene {
       // Every pooled enemy keeps its own shadow; the enemy loop moves it and hides it while the enemy is gone.
       createCallback: (z) => { z.shadow = this.add.image(0, 0, 'shadow').setDepth(lk.shadowDepth).setAlpha(lk.shadowAlpha).setVisible(false); },
     });
-    // Only walkers push each other; a flying klapa keeps its line.
-    this.physics.add.collider(this.enemies, this.enemies, null, (a, b) => this.isWalker(a) && this.isWalker(b));
+    // Only walkers push each other; a flying klapa keeps its line. Walkers on their way round water (chase) pass through
+    // each other, or two meeting at a bridge from both sides would hold each other there for good.
+    this.physics.add.collider(this.enemies, this.enemies, null, (a, b) => this.isWalker(a) && this.isWalker(b) && !a.routing && !b.routing);
     this.physics.add.overlap(this.player, this.enemies, this.onEnemyTouch, null, this);
-    // Water on the map (Fort Bema's moat) stops Bartek and the walkers.
+    // Water on the map (Fort Bema's moat) stops Bartek and the walkers. A boss wades through: it is wider than a bridge.
     this.physics.add.collider(this.player, this.map.walls);
-    this.physics.add.collider(this.enemies, this.map.walls, null, (z) => this.isWalker(z));
+    this.physics.add.collider(this.enemies, this.map.walls, null, (z) => this.isWalker(z) && !z.stats.isBoss);
 
     this.bullets = this.physics.add.group({
       defaultKey: 'bullet',
@@ -265,8 +268,7 @@ export default class GameScene extends Phaser.Scene {
     // A plan's starting passive: a set one, or a random unlocked one ('random').
     if (plan?.passive) {
       const open = passives.filter((d) => (!d.unlock || save.unlocks.includes(d.id)) && !this.run.passives.some((p) => p.def === d));
-      const random = daily ? passives.find((d) => d.id === daily.passive) : Phaser.Utils.Array.GetRandom(open); // the day's for all
-      const def = plan.passive === 'random' ? random : passives.find((d) => d.id === plan.passive);
+      const def = plan.passive === 'random' ? Phaser.Utils.Array.GetRandom(open) : passives.find((d) => d.id === plan.passive);
       if (def) this.gainPassive(def);
     }
   }
@@ -406,10 +408,11 @@ export default class GameScene extends Phaser.Scene {
   // A number rising over a hit, from the pool; none when the whole pool is in the air.
   // text, color: shown instead of the number (the dodge).
   showDamage(x, y, amount, crit, text, color) {
-    const t = this.damageNumbers.find((d) => !d.visible);
+    const dn = config.ui.damageNumbers, size = crit ? dn.critFontSize : dn.fontSize;
+    // One already at this size if there is one: a new size measures the font again (systems/ui.js setFontSize).
+    const t = this.damageNumbers.find((d) => !d.visible && d.style.fontSize === `${size}px`) ?? this.damageNumbers.find((d) => !d.visible);
     if (!t) return;
-    const dn = config.ui.damageNumbers;
-    t.setText(text ?? Math.max(1, Math.round(amount))).setFontSize(crit ? dn.critFontSize : dn.fontSize).setColor(color ?? (crit ? dn.critColor : dn.color))
+    setColor(setFontSize(t, size), color ?? (crit ? dn.critColor : dn.color)).setText(text ?? Math.max(1, Math.round(amount)))
       .setPosition(x + Phaser.Math.Between(-dn.jitterX, dn.jitterX), y).setAlpha(1).setVisible(true);
     t.startY = t.y;
     t.ageMs = 0;
@@ -1087,8 +1090,8 @@ export default class GameScene extends Phaser.Scene {
 
   // Random type by spawnWeight among the ones whose appearsAtSec has passed.
   pickEnemyType() {
-    const at = (d) => this.run.daily?.appearsAt[d.id] ?? d.appearsAtSec; // Wyzwanie dnia mixes the arrival times
-    const open = enemies.filter((d) => d.spawnWeight > 0 && this.run.elapsedMs >= at(d) * 1000); // bosses and skaters come otherwise
+    const only = this.run.enemyTypes; // Wyzwanie dnia's Armia słabeuszy
+    const open = enemies.filter((d) => d.spawnWeight > 0 && this.run.elapsedMs >= d.appearsAtSec * 1000 && (!only || only.includes(d.id))); // bosses and skaters come otherwise
     let roll = Math.random() * open.reduce((sum, d) => sum + d.spawnWeight, 0);
     return open.find((d) => (roll -= d.spawnWeight) < 0) ?? open[open.length - 1];
   }
@@ -1110,7 +1113,7 @@ export default class GameScene extends Phaser.Scene {
     z.flashMs = 0;
     z.bobPhase = Math.random() * Math.PI * 2; // walkers sway out of step
     const fit = t.height ? t.height / z.height : 1; // drawn textures already have their config height, so 1
-    z.setScale(fit * (def.scale ?? 1)); // a boss is its base type, bigger
+    z.setScale(fit * (def.scale ?? 1) * (def.isBoss ? 1 : this.run.enemyScale)); // a boss is its base type, bigger; Giganci
     const br = (t.bodyRadius ?? t.radius) / fit; // body sizes are in texture px, before scale, so the body grows with it
     z.body.setCircle(br, z.width / 2 - br, z.height / 2 - br);
     z.enableBody(true, x, y, true, true);
@@ -1119,6 +1122,7 @@ export default class GameScene extends Phaser.Scene {
     z.charge = null; // a pooled sprite may have died mid-leap
     z.leapMs = 0;
     z.knockMs = 0; // pushed off by Bartek on rollers or by a hit (config.knockback)
+    z.routing = false; // on its way round water (chase)
     z.knockReadyAt = 0;
     z.ramUntil = 0;
     z.powerMs = 0; // a boss's count to its power (data/bossPowers.js)
@@ -1166,6 +1170,15 @@ export default class GameScene extends Phaser.Scene {
     for (let i = 0; i < n && this.enemies.countActive(true) < config.spawn.maxEnemies; i++) {
       this.spawnEnemy(def, x + Phaser.Math.FloatBetween(-s, s), y + Phaser.Math.FloatBetween(-s, s));
     }
+  }
+
+  // A walker heads for Bartek at `speed` (below 0: away), around water when it is in the way (systems/pathing.js).
+  // Bosses wade through the water, so they always walk straight.
+  chase(z, speed) {
+    const to = speed > 0 && !z.stats.isBoss && this.pathing.steer(z);
+    z.routing = !!to;
+    if (to) this.physics.moveTo(z, to.x, to.y, speed);
+    else this.physics.moveToObject(z, this.player, speed);
   }
 
   // Walking enemies: they push each other and freeze, squat and moonwalk. A leaper counts only between leaps.
@@ -1236,10 +1249,8 @@ export default class GameScene extends Phaser.Scene {
     const w = config.wave;
     if (Math.floor(run.stageMs / (w.everySec * 1000)) > run.wave) {
       const count = Math.round((w.baseCount + w.perWave * run.wave) * (1 + run.pressure * config.dda.spawnBonus));
-      // Wyzwanie dnia: each wave is one type, in the day's order.
-      const type = run.daily && enemies.find((d) => d.id === run.daily.waves[run.wave % run.daily.waves.length]);
       run.wave++;
-      for (let i = 0; i < count; i++) this.spawnEnemy(type || undefined);
+      for (let i = 0; i < count; i++) this.spawnEnemy();
     }
 
     const k = this.keys;
@@ -1304,6 +1315,7 @@ export default class GameScene extends Phaser.Scene {
     const hopW = Math.PI * 2 * bk.squatHz, hopT = run.elapsedMs / 1000;
     const crowdR2 = config.dda.crowdRadius ** 2, px = this.player.x, py = this.player.y;
     let crowd = 0; // enemies near Bartek, for the hidden pressure
+    this.pathing.update(delta);
     for (const z of this.enemies.getChildren()) {
       if (!z.active) {
         if (z.shadow.visible) z.shadow.setVisible(false);
@@ -1325,7 +1337,7 @@ export default class GameScene extends Phaser.Scene {
       else if (z.stats.behavior === 'leap' && !moonwalk) updateLeaper(this, z, delta);
       else if (walker && z.knockMs > 0) z.knockMs -= delta; // rammed: flies off with the push it got
       else if (walker) {
-        this.physics.moveToObject(z, this.player, z.speed * (moonwalk ? -1 : 1));
+        this.chase(z, z.speed * (moonwalk ? -1 : 1));
         z.setAngle(Math.sin(hopT * bobW + z.bobPhase) * lk.bobDeg);
       }
       else if (Phaser.Math.Distance.Between(z.x, z.y, z.startX, z.startY) > lineRange) z.disableBody(true, true);

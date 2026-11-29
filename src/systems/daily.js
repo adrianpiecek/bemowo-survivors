@@ -1,9 +1,6 @@
 import { config } from '../config.js';
 import { maps } from '../data/maps.js';
-import { plans } from '../data/plans.js';
-import { bets } from '../data/bets.js';
-import { passives } from '../data/passives.js';
-import { enemies } from '../data/enemies.js';
+import { dailyRules } from '../data/dailyRules.js';
 
 // Wyzwanie dnia: the day's draw, the same on every device, from a generator seeded by the day (config.daily).
 
@@ -34,40 +31,19 @@ function seeded(text) {
   };
 }
 
-// The day's run: map, difficulty, plan (and its passive when the plan gives a random one), bet, starting weapon;
-// appearsAt: the later enemy types' arrival times swapped round (the types out from the start stay so);
-// waves: the type of each wave in turn (walkers only, a ring of flying klapas would miss Bartek).
+// The day's run: map, difficulty, starting weapon and the rule of the day (data/dailyRules.js).
 export function dailySetup(day) {
   const r = seeded(day), pick = (list) => list[Math.floor(r() * list.length)];
-  const shuffle = (list) => {
-    const a = [...list];
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(r() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  };
-  const spawned = enemies.filter((d) => !d.isBoss && d.spawnWeight > 0);
-  const later = spawned.filter((d) => d.appearsAtSec > 0), times = shuffle(later.map((d) => d.appearsAtSec));
   return {
     day,
     map: pick(maps).id,
     difficulty: 1 + Math.floor(r() * config.daily.maxDifficulty),
-    plan: pick(plans).id,
-    passive: pick(passives).id,
-    bet: pick(bets).id,
     weapon: pick(config.weapons.start),
-    appearsAt: Object.fromEntries(later.map((d, i) => [d.id, times[i]])),
-    waves: shuffle(spawned.filter((d) => d.behavior !== 'line').map((d) => d.id)),
+    rule: config.debug.dailyRule ?? pick(dailyRules).id,
   };
 }
 
-// The day's bet instead of the player's (GameScene.create).
-export function applyDailyBet(run) {
-  const bet = bets.find((b) => b.id === run.daily.bet), level = Math.min(config.daily.betLevel, bet.maxLevel);
-  bet.apply(run, level);
-  run.betPct = level * bet.proteinPct;
-}
+export const dailyRule = (daily) => dailyRules.find((d) => d.id === daily.rule);
 
 // Self-check: the same day draws the same run, another day (almost surely) another one.
 console.assert(JSON.stringify(dailySetup('2026-11-28')) === JSON.stringify(dailySetup('2026-11-28')), 'dailySetup not stable');

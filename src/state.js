@@ -140,6 +140,8 @@ export function newRun(gym = true) {
     bartkowanieChance: config.bartkowanie.levelUpChance, // after each level up; plan Bartkowanie raises it
     bartkowanieCount: 0, // Bartkowania this run, for the plan's unlock
     enemyHpMult: 1, // plan Lenistwo: walking enemies' HP
+    enemyTypes: null, // a list of enemy ids: only these spawn (Wyzwanie dnia's Armia słabeuszy); null: every type
+    enemyScale: 1, // walking enemies' size and body, bosses aside (Wyzwanie dnia's Giganci)
     map: 'jelonki', // data/maps.js id; GameScene takes the one picked in MapScene
     bossPairs: false, // plan Trening w parze: every boss comes with a partner
     eliteTwoTraits: false, // plan Obóz elit: every elite has two traits

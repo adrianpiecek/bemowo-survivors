@@ -1652,6 +1652,37 @@ Runda przerwana zamknięciem karty, zablokowaniem telefonu albo padem przegląda
   - w konsoli tylko znane błędy 404; pierwsze wczytanie ze starym `effects.js` w pamięci przeglądarki dało błąd importu (to samo znane ryzyko co w kroku 102).
 - **Nie sprawdzone:** prawdziwy telefon (zapis przy przełączeniu aplikacji i przy zabiciu karty przez system).
 
+### 86. Zasada dnia, omijanie fosy, szybszy HUD (krok 110)
+
+Trzy prośby autora: Wyzwanie dnia z mniejszą liczbą informacji i zabawniejszym haczykiem (np. „sami słabi przeciwnicy, ale dużo”), wrogowie nieblokujący się na fortach i szybsza gra. Ustalone przed krokiem: z losowania dnia zostają mapa, broń i zasada dnia; plan i zakład znikają z wyzwania.
+
+- **Zasada dnia** (`src/data/dailyRules.js`, liczby w `config.daily.rules`): każdy dzień losuje jedną zasadę, tę samą dla wszystkich. Zasada to `{ id, name, description, apply(run) }` i działa na starcie rundy jak plan:
+  - **Armia słabeuszy:** przychodzą tylko Zombie, Uncanny i Goblin (fale też), 3 razy więcej (`run.enemyTypes`, `run.spawnRateMult`);
+  - **Giganci:** zwykli wrogowie 1,5 raza więksi (`run.enemyScale`, bez bossów) i 3 razy grubsi, ale jest ich połowa, a kryształy dają 2x XP;
+  - **Szklane działo:** Bartek zadaje 2x obrażeń i ma połowę HP;
+  - **Turbo:** Bartek +30% szybkości, wrogowie +50%;
+  - **Dzień elit:** elita co 8 s zamiast co 40 s, od początku rundy;
+  - **Mały Bartek:** Bartek mniejszy (0,6) i szybszy o 20%, pierogi nie wypadają;
+  - **Dzień bossów:** bossowie chodzą parami (jak w planie Trening w parze) i przychodzą 60 s wcześniej.
+- **Losowanie dnia** (`dailySetup`): mapa, trudność, broń na start i zasada. Znikają plan, zakład, pomieszana kolejność wrogów i fale jednego typu; wrogowie przychodzą jak w zwykłej rundzie. Bez siłowni, planu i zakładów, białko bez premii zakładu.
+- **Okno wyzwania:** mapa z trudnością, „Zasada dnia: …” na złoto z opisem pod spodem, broń na start, jedna linijka zasad („Bez siłowni, planu i zakładów…”). Ekran końca: „Wyzwanie dnia, 29 listopada: Giganci”.
+- **Omijanie fosy** (`src/systems/pathing.js`, liczby w `config.pathing`): wróg, który ma prostą drogę do Bartka, idzie prosto jak dotąd. Gdy po drodze jest woda (z marginesem `clearance`), idzie po siatce kroków: kratki po 32 px w promieniu 1200 px od Bartka, każda zna liczbę kroków do niego (szukanie wszerz, 8 kierunków, bez ścinania rogów wody), liczone od nowa co 250 ms. Most zostawia jedną wolną kolumnę kratek. Bez wody w pobliżu siatki nie ma, więc Jelonki nic nie kosztują. Sportowiec między skokami idzie tak samo (`GameScene.chase`).
+  - **Most bez korka:** wróg w trakcie obchodzenia wody (`z.routing`) nie przepycha się z innymi; inaczej dwóch wrogów z dwóch stron mostu trzymało się tam na zawsze.
+  - **Bossowie brodzą przez fosę:** są szersi niż most (84 px), więc woda ich nie zatrzymuje i idą prosto.
+  - Fort przestaje być schronieniem: horda wchodzi na wyspę wszystkimi mostami.
+- **Szybszy HUD** (`src/systems/ui.js`): Phaser w WebGL zamienia każdy róg `fillRoundedRect` i `strokeRoundedRect` na 100 punktów i dzieli je na trójkąty w każdej klatce. HUD (panele, paski, sloty) kosztował przez to więcej niż cała ulica. Panele, paski, przyciski i plakietki rysują się teraz jako wielokąty (`fillRounded`, `strokeRounded`, `fillDisc`, `strokeDisc`, `ui.cornerSteps` odcinków na róg), wyglądają tak samo, a rysują się ok. 27 razy szybciej. Dotyczy też menu i kart.
+- **Mniej przerysowywania tekstów:** Phaser rysuje tekst od nowa (i wysyła do karty graficznej) przy każdym `setColor` i `setFontSize`, nawet bez zmiany. Zegar, napis etapu i ceny skrzyń na mapie robiły to w każdej klatce, liczby obrażeń trzy razy na trafienie. Pomocnicze `setColor` i `setFontSize` z `ui.js` pomijają takie wywołania, a liczba obrażeń bierze z puli tekst już w swoim rozmiarze.
+- **Pomiar** (ten sam komputer, 250 wrogów, rysowanie i logika jednej klatki): przed krokiem ok. 9,6 ms, z czego 6,2 ms sam HUD; po kroku ok. 3,2 ms (HUD 0,4 ms). Prawdziwa walka z pięcioma broniami, zabijaniem i liczbami obrażeń: ok. 4,8 ms. Na Forcie Bema z Bartkiem na wyspie i hordą 260 wrogów omijanie fosy dokłada ok. 0,35 ms logiki, a oszczędza tyle samo na fizyce. Największy koszt to teraz zderzenia wrogów między sobą (ok. 0,7 ms).
+- **Debug:** `debug.dailyRule` (np. `'giants'`) daje Wyzwaniu dnia tę zasadę niezależnie od dnia; taka runda nie idzie do tabeli dnia.
+- **Co nowego:** wpis 110 „Zasada dnia”.
+- **Sprawdzone w przeglądarce (bez zapisu postępu, bez statystyk, bez logowania):**
+  - okno wyzwania na 29 listopada: Fort Bema 3, Armia słabeuszy, Pistolet; ekran końca z nazwą zasady;
+  - każda zasada w rundzie: Armia słabeuszy (po 225 s tylko Zombie, Uncanny i Goblin, spawn 3x), Giganci (skala 1,5, HP 3x, połowa spawnu, 2x XP), Szklane działo (50 HP, 2x obrażeń), Turbo, Dzień elit (3 elity w 30 s), Mały Bartek, Dzień bossów (pary, pierwszy boss w 1:30);
+  - omijanie fosy, 20 s symulacji, wrogowie u Bartka (bez omijania / z omijaniem): Bartek za fortem 26/30 / 30/30, wrogowie na wyspie i Bartek przy rogu fortu 17/20 / 20/20, Bartek po drugiej stronie fortu 25/30 / 30/30, Bartek na wyspie 40/40 / 40/40; na zrzucie horda wychodzi z wyspy dwoma mostami;
+  - HUD po zmianie wygląda jak przedtem (panele, paski, sloty, plakietki poziomów);
+  - w konsoli tylko znane błędy 404.
+- **Nie sprawdzone:** prawdziwy telefon (pomiary są z komputera; na telefonie proporcje powinny być podobne, a czasy kilka razy dłuższe). Dzisiejsza tabela dnia może mieszać rundy sprzed aktualizacji (plan i zakład) i po niej (zasada).
+
 Te decyzje pozwolą dodać wersję 2 bez przebudowy kodu.
 
 - **Sceny:** `BootScene` (ładowanie), `GameScene` (gra), `UIScene` (HUD jako osobna warstwa), `LevelUpScene` (karty), `GameOverScene`.

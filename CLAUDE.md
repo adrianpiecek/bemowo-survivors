@@ -44,11 +44,13 @@ src/data/plans.js        plany treningowe jako dane (od kroku 33)
 src/data/bossPowers.js   moce bossów jako dane (od kroku 43)
 src/data/maps.js         mapy jako dane (od kroku 79)
 src/data/news.js         nowości do okna Co nowego jako dane (od kroku 101)
+src/data/dailyRules.js   zasady Wyzwania dnia jako dane (od kroku 110)
 src/systems/             wspólne mechaniki: efekty czasowe, orbita, efekty wizualne rysowane w kodzie (vfx.js) itp.
 src/systems/ui.js        wspólny wygląd UI: font, panele, paski, przyciski
 src/systems/online.js    (od kroku 85) Firebase: logowanie Google, nick, zapis w chmurze
 src/systems/daily.js     (od kroku 100) Wyzwanie dnia: losowanie dnia z ziarna daty
 src/systems/runSave.js   (od kroku 109) zapis przerwanej rundy i jej wznowienie (Kontynuuj w menu)
+src/systems/pathing.js   (od kroku 110) wrogowie obchodzą wodę (fosę Fortu Bema) po siatce kroków
 src/firebaseConfig.js    (od kroku 85) publiczna konfiguracja projektu Firebase
 src/scenes/BootScene.js
 src/scenes/GameScene.js

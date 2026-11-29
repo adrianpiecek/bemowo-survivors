@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { playVfx } from './vfx.js';
+import { setColor } from './ui.js';
 import { maps } from '../data/maps.js';
 
 // Bemowo around Bartek: an endless grid of square street blocks, config.map.block px each. Block (bx, by) covers
@@ -349,7 +350,7 @@ export function createMap(scene) {
         const ly = y0 + y - wc.labelY, cx = x0 + x;
         block.chest = { key, img, label, x: cx, y: y0 + y - img.height / 2,
           setPrice(price, color) { // centred over the chest: the coin, then the number
-            label.text.setText(price).setColor(color);
+            setColor(label.text, color).setText(price); // every frame: only a change redraws it
             const left = cx - (wc.labelIconSize + wc.labelGap + label.text.width) / 2;
             label.icon.setPosition(left + wc.labelIconSize / 2, ly);
             label.text.setPosition(left + wc.labelIconSize + wc.labelGap, ly);

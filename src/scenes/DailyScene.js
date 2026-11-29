@@ -1,16 +1,12 @@
 import { config } from '../config.js';
 import { save, writeSave, formatTime } from '../state.js';
 import { mapById } from '../data/maps.js';
-import { plans } from '../data/plans.js';
-import { bets } from '../data/bets.js';
 import { weapons } from '../data/weapons.js';
-import { enemies } from '../data/enemies.js';
 import { font, drawPanel, button, dim } from '../systems/ui.js';
 import { online, onOnlineChange, initOnline, startDaily, fetchDaily } from '../systems/online.js';
-import { todayKey, dailySetup, dayLabel, minutesLeft } from '../systems/daily.js';
+import { todayKey, dailySetup, dailyRule, dayLabel, minutesLeft } from '../systems/daily.js';
 
 const points = (n) => Math.round(n).toLocaleString('pl-PL');
-const nameOf = (id) => enemies.find((d) => d.id === id)?.name ?? id;
 
 // Wyzwanie dnia over the paused menu: the day's draw (systems/daily.js), the rules, the day's table (the best
 // config.ui.daily.count, the player's row lit up) and Graj, once a day (save.daily; the server's entry for an account).
@@ -46,29 +42,20 @@ export default class DailyScene extends Phaser.Scene {
     const mins = minutesLeft();
     text(`${dayLabel(this.day)}. Następne za ${Math.floor(mins / 60)} h ${mins % 60} min`, u.daily.soonColor);
 
-    // The draw: the same for everyone today.
-    const bet = bets.find((b) => b.id === d.bet), betLevel = Math.min(config.daily.betLevel, bet.maxLevel);
-    const first = enemies.filter((e) => !e.isBoss && e.spawnWeight > 0 && e.appearsAtSec === 0).map((e) => e.name);
-    const order = [...first, ...Object.entries(d.appearsAt).sort((a, b) => a[1] - b[1]).map(([id]) => nameOf(id))];
-    const waves = d.waves.slice(0, config.daily.wavesShown).map(nameOf).join(' → ');
-    // The plan and the bet as their effects, a plus in green and a minus in red (as on the plan cards).
-    const ps = u.planScreen, plan = plans.find((p) => p.id === d.plan), white = '#ffffff';
+    // The draw: the same for everyone today. The rule of the day (data/dailyRules.js) stands out, the rest is short.
+    const rule = dailyRule(d), white = '#ffffff';
     const lines = (list) => {
-      for (const [s, color] of list) {
-        const t = add(this.add.text(cx, y, s, font(c.textFontSize, { color, align: 'center', wordWrap: { width: inner } })).setOrigin(0.5, 0));
+      for (const [s, color, bold] of list) {
+        const t = add(this.add.text(cx, y, s, font(c.textFontSize, { color, fontStyle: bold ? 'bold' : 'normal', align: 'center', wordWrap: { width: inner } }))
+          .setOrigin(0.5, 0));
         y += t.height;
       }
       y += c.gap;
     };
-    lines([
-      [`Mapa: ${mapById(d.map).name}, trudność ${d.difficulty}`, white],
-      ['Plan treningowy:', white], [plan.plus, ps.plusColor], [plan.minus ?? 'bez minusów', plan.minus ? ps.minusColor : ps.plusColor],
-      ['Zakład z Unc:', white], [bet.description(betLevel), ps.minusColor], [`+${Math.round(betLevel * bet.proteinPct * 100)}% białka`, ps.plusColor],
-      [`Broń na start: ${weapons.find((w) => w.id === d.weapon).name}`, white],
-      [`Wrogowie po kolei: ${order.join(', ')}`, white],
-      [`Fale: ${waves} …`, white],
-    ]);
-    text('Bez siłowni i twoich zakładów, każda broń i pasywka może wypaść. Liczy się tylko pierwsza runda dnia.');
+    lines([[`Mapa: ${mapById(d.map).name}, trudność ${d.difficulty}`, white]]);
+    lines([[`Zasada dnia: ${rule.name}`, '#ffc400', true], [rule.description, white]]);
+    lines([[`Broń na start: ${weapons.find((w) => w.id === d.weapon).name}`, white]]);
+    text('Bez siłowni, planu i zakładów. Każda broń i pasywka może wypaść. Liczy się tylko pierwsza runda dnia.');
 
     // The player's run today: on this device (save.daily) or in the table (another device).
     const local = !config.debug.dailyReplay && save.daily.day === this.day, mine = this.result?.mine;
@@ -133,7 +120,7 @@ export default class DailyScene extends Phaser.Scene {
     }
     this.closing = true;
     this.scene.stop('MenuScene');
-    this.scene.start('GameScene', { daily: this.day, ranked: res === 'ranked' });
+    this.scene.start('GameScene', { daily: this.day, ranked: res === 'ranked' && !config.debug.dailyRule }); // a forced rule is not the day's
   }
 
   // Fetches once the connection is up (it may still be starting), then draws the table; the window also redraws when

@@ -41,7 +41,7 @@ export function updateLeaper(scene, z, delta) {
     updateCharge(scene, z, delta);
     return;
   }
-  scene.physics.moveToObject(z, scene.player, z.speed);
+  scene.chase(z, z.speed);
   z.leapMs += delta;
   if (z.leapMs < s.leapEverySec * 1000 || Phaser.Math.Distance.BetweenPoints(z, scene.player) > s.leapRange) return;
   z.leapMs = 0;

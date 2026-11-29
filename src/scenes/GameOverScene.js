@@ -11,7 +11,7 @@ import { unlockedByBets } from '../data/bets.js';
 import { button, font, drawPanel, drawBar } from '../systems/ui.js';
 import { playVfx } from '../systems/vfx.js';
 import { submitScore, submitDaily, sendRunStats } from '../systems/online.js';
-import { dayLabel } from '../systems/daily.js';
+import { dayLabel, dailyRule } from '../systems/daily.js';
 import { centerLayout } from '../systems/layout.js';
 
 export default class GameOverScene extends Phaser.Scene {
@@ -89,7 +89,9 @@ export default class GameOverScene extends Phaser.Scene {
       y += p.height + go.gap;
     }
     if (r.daily) {
-      const d = this.add.text(cx, y, `Wyzwanie dnia, ${dayLabel(r.daily.day)}`, font(ps.gameOverFontSize, { color: ps.gameOverColor })).setOrigin(0.5, 0);
+      const rule = dailyRule(r.daily); // none on a day's run from before step 110, continued
+      const d = this.add.text(cx, y, `Wyzwanie dnia, ${dayLabel(r.daily.day)}${rule ? `: ${rule.name}` : ''}`, font(ps.gameOverFontSize, {
+        color: ps.gameOverColor, align: 'center', wordWrap: { width: this.scale.width - 2 * u.margin } })).setOrigin(0.5, 0);
       y += d.height + go.gap;
     }
     // Weapons and passives unlocked by this run (from now on they can drop as cards) and evolutions seen for the first

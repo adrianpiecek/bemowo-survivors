@@ -9,4 +9,5 @@ export const news = [
   { version: 107, title: 'Bemowo łagodnieje', text: 'Bartek ma 100 HP, fale przychodzą rzadziej i są mniejsze, wrogowie słabiej rosną w siłę, a klapa jest wolniejsza od Bartka. Gdy idzie ci źle, gra sama trochę odpuszcza.' },
   { version: 108, title: 'Król Bemowa', text: 'W 2. i 3. etapie bronie i pasywki wbijają wyższe poziomy. Etap 3 to jeden olbrzymi boss od pierwszej sekundy: fale wstrząsów, deszcz kostki brukowej, krzyż laserów i skoki. Kilku bossów naraz ma paski obok siebie.' },
   { version: 109, title: 'Kontynuuj', text: 'Zamknięta karta albo zablokowany telefon nie kończą już rundy: w menu jest przycisk Kontynuuj. Wracasz z całym buildem na pustą ulicę, ale taka runda nie trafia do tabeli wyników.' },
+  { version: 110, title: 'Zasada dnia', text: 'Wyzwanie dnia ma co dzień inną zasadę, np. Armia słabeuszy, Giganci albo Szklane działo. Wrogowie obchodzą fosę na Forcie Bema mostami, a gra działa płynniej.' },
 ];
