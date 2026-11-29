@@ -62,6 +62,7 @@ export function newRun(gym = true) {
     mapCleared: false, // the last stage's bosses dead: the run is a win however it ends
     overtime: false, // dogrywka: hordes after a missed portal or the stage's time up
     overtimeMs: 0,
+    overtimeBosses: false, // overtime with the stage's bosses alive after its time: the clock does not end it
     hordeMs: 0, // to the next overtime horde
     hordes: 0, // overtime hordes so far this stage
     portalMs: 0, // the portal's time left while it stands

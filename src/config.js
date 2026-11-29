@@ -2,7 +2,7 @@ export const config = {
   // portrait (the default); landscape sizes are in `layouts`. Portrait on a phone taller than 9:16 grows up to maxHeight
   // instead of black bars (systems/layout.js gameHeight); resizeMs: how long the window stays still before it applies.
   game: { width: 720, height: 1280, maxHeight: 1600, resizeMs: 300, background: '#000000' },
-  version: 112, // the step number, shown in the menu's corner as v0.<version>; every step raises it
+  version: 113, // the step number, shown in the menu's corner as v0.<version>; every step raises it
   // critChance: share of hits that crit, critMult: a crit's damage multiplier (passives Goggins and Limp Bizkit add to them).
   // maxHp: 100 until step 72; lower so Gainer, Dokładka and the gym's HP matter more.
   // maxHp 80 -> 100 and invulnMs 500 -> 700 in step 107: playtest runs on the easiest level ended at 1:35 and 5:21.
@@ -155,7 +155,7 @@ export const config = {
     // A zombie on rollerblades: only the Nightskating event sends them (spawnWeight 0); rolls straight, leaning, no spin.
     skater: { speed: 460, hp: 8, contactDamage: 12, appearsAtSec: 0, spawnWeight: 0, spinDegPerSec: 0 },
     // Król Bemowa's totem (config.boss.totem): stands where it rose, never bites; its HP does not grow with the run.
-    totem: { speed: 0, hp: 4000, contactDamage: 0, appearsAtSec: 0, spawnWeight: 0 },
+    totem: { speed: 0, hp: 6000, contactDamage: 0, appearsAtSec: 0, spawnWeight: 0 },
   },
   boss: {
     bannerSec: 2,
@@ -172,8 +172,11 @@ export const config = {
     ],
     // The last stage has no slots: Król Bemowa (list.giant) walks in at atSec, with this HP (no stage multiplier), chest and
     // protein; beating him wins the map. His phases are in powers.giant.phases.
-    // shortcut: hp (and the totem's) is a guess, no one has reached stage 3 in a playtest yet; tune after one.
-    giant: { atSec: 4, hp: 70000, chest: 3, protein: 60 },
+    // Step 113 (bot runs, docs/mvp.md 89): at 70 000 HP and 4000 a totem a good build with a full gym beat him in 29-39 s and
+    // a random one in ~3 min (won 1 of 3). 180 000 was too much after all; a weak build is now stopped by the stage bosses
+    // (stages.overtime), so the king need not wall it off. At 120 000 a good build: ~150 s, the clumsier bot won 1 of 3.
+    // shortcut: tuned on bot runs only, no human has reached stage 3 yet; check after a playtest.
+    giant: { atSec: 4, hp: 120000, chest: 3, protein: 60 },
     // Król Bemowa's totems (enemies.totem): every phase raises its own, dist px from Bartek and evenly round him, each on a
     // spot clear of water. While one stands the king takes no damage: a ring round him and a beam from each totem to him,
     // pulsing over pulseMs; a hit on him shows "Osłona" at most once every textEveryMs. depth: over the enemies.
@@ -188,8 +191,9 @@ export const config = {
       bigSportakus: { base: 'sportakus', name: 'Wielki Sportowiec', scale: 2.2, speedMult: 1, damageMult: 2 },
       bigJoker: { base: 'joker', name: 'Wielki Klaun', scale: 2.2, speedMult: 0.9, damageMult: 2 },
       bigHomelander: { base: 'homelander', name: 'Wielki Super Bartek', scale: 2, speedMult: 0.9, damageMult: 2 },
-      // The last stage's only boss (config.boss.giant), not in any slot's pool.
-      giant: { base: 'homelander', name: 'Król Bemowa', scale: 3.2, speedMult: 0.7, damageMult: 2 },
+      // The last stage's only boss (config.boss.giant), not in any slot's pool. damageMult 2 until step 113: two touches took
+      // a Bartek with ~190 HP at minute 19 (~97 each); now ~73, so it takes three.
+      giant: { base: 'homelander', name: 'Król Bemowa', scale: 3.2, speedMult: 0.7, damageMult: 1.5 },
     },
     // Boss powers (data/bossPowers.js): every everySec, warned attacks (systems/telegraph.js) on a red area that fills up
     // over warnMs, then strikes for `damage` (grows with the run like a touch; armor takes off its share). range: only
@@ -427,9 +431,15 @@ export const config = {
   // Etapy: a map is `count` stages of run.durationSec each, all the boss slots in every one. Once the last slot's boss (and
   // every other boss) is dead, a portal stands portal.dist px from Bartek for portal.sec. Walking in starts the next stage
   // at once: the walkers on the map go, walker HP +hpPct and spawns +spawnPct per stage, bosses bossHpMult x per stage.
-  // The portal not walked into, or the stage's time up first: overtime (dogrywka) for overtime.durationSec, then the next
-  // stage anyway. In overtime a horde of `enemy` walks in every everySec on top of the usual spawn: baseCount of them,
-  // +countPct and +hpPct HP for every horde before it. Protein's winBonus is paid per stage done.
+  // The portal not walked into: overtime (dogrywka) for overtime.durationSec, then the next stage anyway. The stage's time
+  // up first: the same, but if its bosses outlived it, surviving is not enough: overtime lasts until they are dead, and
+  // their death opens the portal (step 113: bots with a weak build, fast and armoured, waited the 10 min out and reached
+  // Król Bemowa). In overtime (Duch Bemowa) a horde of `enemy` walks in every everySec on top of the usual spawn:
+  // baseCount of them, and for every horde before it +countPct of them, +hpPct HP and chase.perHorde of Bartek's speed
+  // (at most chase.max of it, never slower than their own walk): from ~12 min on they outrun any Bartek, so the 10 min
+  // after a missed portal can be lived through, but not an overtime that never ends. A horde finding the enemy cap full
+  // takes the places of the walkers farthest from Bartek (before step 113 the cap kept every horde out).
+  // Protein's winBonus is paid per stage done.
   // The last stage: its bosses dead is the win (the map cleared). Its portal is the exit; missed (or its time up) its
   // overtime never ends: every horde's HP x endless.hpGrowth and touch damage x endless.damageGrowth over the one before
   // (the enemy cap holds the count), so a better build only lasts longer and the score has no ceiling.
@@ -442,7 +452,7 @@ export const config = {
   stages: { count: 3, hpPct: 0.3, spawnPct: 0.3, bossHpMult: 2.5, extraLevels: 2,
     spawnFrom: [0, 0.5, 0], xpMult: [1, 2, 1], eliteRateMult: [1, 2, 1],
     portal: { sec: 10, dist: 260, tries: 24, clearance: 50, pulse: { scale: 1.15, ms: 700, vfx: 'portalGlow', everyMs: 700 } },
-    overtime: { durationSec: 600, enemy: 'runner', everySec: 15, baseCount: 20, countPct: 0.25, hpPct: 0.35,
+    overtime: { durationSec: 600, enemy: 'runner', everySec: 15, baseCount: 20, countPct: 0.25, hpPct: 0.35, chase: { perHorde: 0.02, max: 1.2 },
       endless: { hpGrowth: 1.12, damageGrowth: 1.08 } },
     scoreMult: [1, 1.5, 2], difficultyPct: 0.25 },
   // Bartek's death: the run stops, everything but Bartek goes black over fadeMs while the camera zooms in by `zoom` over

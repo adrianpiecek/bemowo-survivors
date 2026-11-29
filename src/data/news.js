@@ -12,4 +12,5 @@ export const news = [
   { version: 110, title: 'Zasada dnia', text: 'Wyzwanie dnia ma co dzień inną zasadę, np. Armia słabeuszy, Giganci albo Szklane działo. Wrogowie obchodzą fosę na Forcie Bema mostami, a gra działa płynniej.' },
   { version: 111, title: 'Gęstszy etap 2', text: 'Etap 2 zaczyna się od tłumu, a nie od pustej ulicy: więcej wrogów, elita co 20 s i podwójne XP z kryształów. Przy portalu wybierasz: wskakujesz albo mierzysz się z Duchem Bemowa. Ogłoszenie z gołębiami jest na środku ekranu.' },
   { version: 112, title: 'Król Bemowa w trzech fazach', text: 'Król Bemowa jest mocniejszy i walczy w trzech fazach. Na start każdej stawia totemy, a dopóki one stoją, nie czuje ciosów: najpierw rozbij totemy, potem bij króla. W drugiej fazie przyzywa świtę, w trzeciej wpada w szał.' },
+  { version: 113, title: 'Duch Bemowa nie odpuszcza', text: 'Bossów etapu trzeba pokonać: jeśli czas etapu minie, a boss dalej żyje, dogrywka trwa, aż padnie, i dopiero wtedy otwiera się portal. Hordy Ducha Bemowa przychodzą zawsze, a każda biegnie szybciej od poprzedniej. Król Bemowa i jego totemy są wytrzymalsze, ale dotyk króla boli mniej.' },
 ];

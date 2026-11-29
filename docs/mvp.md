@@ -1737,6 +1737,42 @@ Prośba autora: Król Bemowa mocniejszy, kilka faz i totem obronny w okolicy, kt
   - 25 s zwykłej gry z czterema broniami: bez błędów w konsoli.
 - **Nie sprawdzone:** prawdziwa walka z buildem z etapów 1–2: HP króla (70 000) i totemu (4000) to dalej zgadywanie, bo nikt jeszcze nie doszedł do etapu 3. Bronie celujące w najbliższego wroga nie wybierają totemu same, trzeba do niego podejść. Telefon.
 
+### 89. Symulacja balansu: etap 2, Duch Bemowa, Król Bemowa (krok 113)
+
+Prośba autora: symulacja balansu, szczególnie etapu 2 i bossa ostatecznego; słaby, nieprzemyślany build nie może zajść za daleko.
+
+- **Jak symulowane:** bot w karcie przeglądarki gra całe rundy bez rysowania (`game.headlessStep`), kilka razy szybciej niż na żywo. Bez zapisu postępu, bez statystyk, bez logowania; bot nie jest częścią gry.
+  - Karty: „losowe” (słaby, nieprzemyślany build) albo „dobre” (bronie i pasywki do ich ewolucji, potem obrażenia). Siłownia na maksimum, wszystko odblokowane.
+  - Gra: „ekspert” (decyzja co 0,1 s, widzi 520 px dookoła, ucieka z ostrzeżonych pól, od króla trzyma się szeroko, od innych bossów tylko z bliska, bo inaczej krótkie bronie nie sięgały bossów etapu 1) i „człowiek” (co 0,25 s, widzi tylko ekran, z losowym szumem).
+  - Etap 2 i walka z królem wznawiane z zapisów rund (`saveRun`) z początku etapu 2 i 3, żeby porównać to samo miejsce przed zmianą i po niej.
+- **Przed zmianami:**
+  - „człowiek” z losowym buildem ginie już w etapie 1 (56–426 s);
+  - „ekspert” z losowym buildem doszedł do króla. Nie dał rady bossom etapu 2 (Wielki Zombie 8000 HP i Wielki Super Bartek 12 000 przeżyli), więc po czasie etapu przyszła dogrywka. Mapa stała na limicie 250 wrogów, więc hordy Ducha Bemowa w ogóle nie wchodziły (`spawnHorde` przerywał na limicie) i dogrywka była 10 minutami czekania, a potem i tak następnym etapem;
+  - przy szybkim i opancerzonym słabym buildzie (Buty z bazaru, Kurtka, Kapeć mamy: 580 px/s, pancerz 13) nawet hordy, które wchodzą, nie mają szans: Uncanny jest 3,5 razy wolniejszy, a jego dotyk to 5 HP;
+  - Król Bemowa (70 000 HP, totem 4000): dobry build bił go w 29–39 s, losowy w ok. 3 min (wygrał 1 z 3 prób).
+- **Zmiany:**
+  - **bossowie etapu muszą paść** (`GameScene.startOvertime`, `bossKilled`, `updateStage`; `run.overtimeBosses`): jeśli czas etapu minął, a jego bossowie żyją, dogrywka nie kończy się po 10 min. Trwa, aż padną; wtedy otwiera się portal (a gdy 10 min dogrywki już minęło, od razu zaczyna się następny etap). Baner „Pokonaj bossa, a otworzy się portal”, w HUD „Dogrywka: pokonaj bossa” i zegar liczący w górę. Dogrywka po przegapionym portalu (bossowie już pokonani) działa jak dotąd: przetrwaj 10 min;
+  - **hordy wchodzą też na limicie wrogów:** na miejsce hordy znikają zwykli wrogowie najdalej od Bartka (nie bossowie, nie elity, nie totemy);
+  - **hordy coraz szybsze** (`config.stages.overtime.chase`): każda horda biegnie z szybkością 2% szybkości Bartka za każdą wcześniejszą (najwyżej 120%, nigdy wolniej niż zwykły Uncanny). Po ok. 12 min dogrywki doganiają każdego Bartka, także z wymaksowanymi Butami, więc dogrywka, która się nie kończy, nie da się przeczekać ucieczką;
+  - **Król Bemowa:** najpierw 180 000 HP i totem 10 000. Po uwadze autora („mogłeś trochę przesadzić”) ostatecznie 120 000 HP zamiast 70 000 (`config.boss.giant.hp`), totem 6000 zamiast 4000 (`config.enemies.totem.hp`) i lżejszy dotyk: `config.boss.list.giant.damageMult` 1,5 zamiast 2 (ok. 73 HP zamiast 97 w 19. minucie rundy, ok. 100 zamiast 135 w 30.). Słaby build zatrzymują już bossowie etapów, więc król nie musi być ścianą.
+- **Odrzucone w trakcie:** pościg +3% na hordę (dobry build, który został na Ducha Bemowa, ginął po 8,5 min z 10) i rosnące obrażenia hord w dogrywce (dobry build bez pancerza ginął po 6 min, a opancerzony słaby i tak przechodził). Bramka na bossach mierzy to, o co chodzi: czy build umie zabijać.
+- **Po zmianach (te same zapisy rund):**
+  - etap 2, „ekspert” z losowym buildem: bossowie żyją, dogrywka się nie kończy. Przy pościgu +3% na hordę zginął po 615 s dogrywki. Przy ostatecznych +2% po 19 min dogrywki dalej żył (pancerz 13 i regeneracja zjadają dotyk Uncanny, a bot omija bossów, więc ich nie bije), ale dalej też nie przeszedł. Przed zmianą po 10 min szedł do etapu 3;
+  - etap 2, „człowiek” z losowym buildem: dwa razy trafił lepsze karty i pokonał bossów etapu 2 normalnie, potem zginął u króla po 51–55 s (przy 180 tys. HP król miał jeszcze 144–154 tys.);
+  - dobry build („ekspert”), który specjalnie nie wszedł w portal: przetrwał 10 min Ducha Bemowa z pełnym HP i pokonał króla;
+  - cała runda od nowa, „ekspert” z losowym buildem (strzelba 1, miecz 5, laser 6): nie pokonał żadnego z bossów etapu 1, więc dogrywka się nie skończyła; zginął w niej po 891 s rundy (291 s dogrywki, 20 hord). Bramka działa już w etapie 1;
+  - pierwsza wersja króla (180 000 HP, totem 10 000, dotyk ×2): dobry „ekspert” wygrywał w 78–200 s; losowy „ekspert” wygrał 1 z 3 prób po ok. 13–14 min walki (przy 70 000 HP raz w ok. 3 min); „człowiek” ginął z każdym buildem po 8–41 s od dwóch dotknięć króla (ok. 97 HP każde przy ok. 190 HP Bartka w 19. minucie rundy);
+  - ostateczna wersja króla (120 000 HP, totem 6000, dotyk ×1,5), nowy zapis z początku etapu 3: dobry build, poziom 68, 222 HP, przy królu w 29. minucie rundy (przegapił portal etapu 2 i przetrwał 10 min Ducha Bemowa). „Ekspert” wygrał w ok. 150 s bez jednego trafienia. „Człowiek”, 3 próby: raz wygrał w 154 s, dwa razy zginął po 84 i 110 s z królem na ok. 34% HP w fazie 2. Dotyk króla w 30. minucie to ok. 100 HP; zabijały dwa dotknięcia prawie naraz (bot nie odskakuje po pierwszym) i świta z fazy 2.
+- **Sprawdzone w przeglądarce na samych plikach gry (bez zapisu postępu, bez statystyk, bez logowania):**
+  - etap 2, czas minął przy żywych bossach: baner „Pokonaj bossa, a otworzy się portal”, HUD „Dogrywka: pokonaj bossa” z zegarem w górę; po 11:43 dogrywki dalej etap 2; bossowie pokonani po 10 min dogrywki: od razu etap 3; pokonani przed 10 min: portal, a po 10 min dogrywki etap 3;
+  - bossowie pokonani przed końcem czasu, portal przegapiony: dogrywka jak dotąd („Dogrywka, etap 2/3”, 10:00 w dół);
+  - przerwana i wznowiona runda w dogrywce z żywymi bossami: bramka zostaje;
+  - napis w HUD mieści się w ekranie pionowym (do 704 px z 720) i nie zachodzi na paski bossów.
+- **Nie zmienione:** karty i ich wagi, szybkość Butów z bazaru.
+- **Debug:** nic nowego; czas etapu i dogrywki przewija dotąd istniejący klawisz J (`debug.timeSkipKey`).
+- **Co nowego:** wpis 113 „Duch Bemowa nie odpuszcza”.
+- **Nie sprawdzone:** prawdziwa gra człowieka (bot to tylko przybliżenie, szczególnie przy królu), losowy build u króla przy ostatecznych liczbach (nie doszedł), król przy dojściu przez portal w ok. 20. minucie rundy (próby były w 29.), inne mapy niż Jelonki, inne poziomy trudności niż 1, napis „Dogrywka: pokonaj bossa” w układzie poziomym, telefon.
+
 Te decyzje pozwolą dodać wersję 2 bez przebudowy kodu.
 
 - **Sceny:** `BootScene` (ładowanie), `GameScene` (gra), `UIScene` (HUD jako osobna warstwa), `LevelUpScene` (karty), `GameOverScene`.

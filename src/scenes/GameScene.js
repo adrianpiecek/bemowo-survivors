@@ -541,8 +541,12 @@ export default class GameScene extends Phaser.Scene {
     if (!this.boss) playMusic(this, 'gameplay');
     const run = this.run;
     if (this.boss || run.nextBoss < this.bossQueue.length) return;
-    if (!run.overtime && !run.portalShown) this.openPortal();
-    else if (run.overtime && this.lastStage() && !run.mapCleared) { // its bosses outlived the stage's time
+    if (run.overtime && !this.lastStage()) { // they outlived the stage's time: only now is there a way on
+      run.overtimeBosses = false;
+      if (run.overtimeMs >= config.stages.overtime.durationSec * 1000) this.nextStage();
+      else this.openPortal();
+    } else if (!run.overtime && !run.portalShown) this.openPortal();
+    else if (run.overtime && !run.mapCleared) { // the last stage's bosses outlived its time
       this.clearMap();
       this.scene.get('UIScene').showBanner('MAPA ZALICZONA', 'Dogrywka trwa dalej: każdy zabity to punkty');
     }
@@ -582,10 +586,13 @@ export default class GameScene extends Phaser.Scene {
     return { x: this.player.x, y: this.player.y };
   }
 
-  // Dogrywka: a missed portal or the stage's time up. Hordes come (spawnHorde) until overtime.durationSec is survived.
+  // Dogrywka: a missed portal or the stage's time up. Hordes come (spawnHorde) until overtime.durationSec is survived;
+  // if the stage's bosses outlived its time, the clock does not end it: their death opens the portal (bossKilled).
   startOvertime() {
     const run = this.run, ot = config.stages.overtime;
     run.overtime = true;
+    run.overtimeBosses = !this.lastStage()
+      && (run.nextBoss < this.bossQueue.length || this.enemies.getChildren().some((z) => z.active && z.stats.isBoss));
     run.overtimeMs = 0;
     run.hordeMs = 0;
     run.hordes = 0;
@@ -593,6 +600,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.portal?.active && this.portal.def === stagePortal) this.portal.disableBody(true, true);
     // Duch Bemowa: what the portal's banner calls the overtime.
     if (this.lastStage()) this.scene.get('UIScene').showBanner('DUCH BEMOWA', 'Dogrywka bez końca: hordy Uncanny rosną bez limitu. Każdy zabity to punkty');
+    else if (run.overtimeBosses) this.scene.get('UIScene').showBanner('DUCH BEMOWA', 'Dogrywka: hordy Uncanny rosną. Pokonaj bossa, a otworzy się portal');
     else this.scene.get('UIScene').showBanner('DUCH BEMOWA', `Dogrywka: hordy Uncanny rosną. Przetrwaj ${ot.durationSec / 60} min, by przejść dalej`);
     playMusic(this, 'boss');
   }
@@ -602,13 +610,23 @@ export default class GameScene extends Phaser.Scene {
     const count = Math.round(ot.baseCount * (1 + ot.countPct * run.hordes)), endless = this.lastStage();
     const hp = endless ? ot.endless.hpGrowth ** run.hordes : 1 + ot.hpPct * run.hordes;
     const touch = endless ? ot.endless.damageGrowth ** run.hordes : 1;
+    // shortcut: a speed pickup active when a horde comes makes that horde faster too; take the speed without effects if it shows.
+    const chase = run.player.speed * Math.min(ot.chase.max, ot.chase.perHorde * run.hordes);
     run.hordes++;
+    // At the enemy cap the horde still comes: the walkers farthest from Bartek (off screen) make room for it.
+    const room = config.spawn.maxEnemies - this.enemies.countActive(true), p = this.player;
+    if (room < count) {
+      this.enemies.getChildren().filter((z) => z.active && this.isWalker(z) && !z.stats.isBoss && !z.elite)
+        .sort((a, b) => Phaser.Math.Distance.Squared(b.x, b.y, p.x, p.y) - Phaser.Math.Distance.Squared(a.x, a.y, p.x, p.y))
+        .slice(0, count - room).forEach((z) => z.disableBody(true, true));
+    }
     for (let i = 0; i < count; i++) {
       const z = this.spawnEnemy(def);
-      if (!z) break; // the enemy cap
+      if (!z) break; // the pool
       z.hp *= hp;
       z.maxHp = z.hp;
       z.touchMult = touch;
+      z.speed = Math.max(z.speed, chase);
     }
   }
 
@@ -623,7 +641,7 @@ export default class GameScene extends Phaser.Scene {
         run.hordeMs += ot.everySec * 1000;
         this.spawnHorde();
       }
-      if (!this.lastStage() && run.overtimeMs >= ot.durationSec * 1000) return this.nextStage(); // the last one never ends
+      if (!this.lastStage() && !run.overtimeBosses && run.overtimeMs >= ot.durationSec * 1000) return this.nextStage(); // the last one never ends
     } else if (run.portalMs > 0) {
       run.portalMs -= delta;
       if (run.portalMs <= 0) this.startOvertime();

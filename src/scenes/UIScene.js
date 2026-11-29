@@ -206,11 +206,12 @@ export default class UIScene extends Phaser.Scene {
     this.levelText.setText(r.level);
     // +999 so the clock shows 10:00 at the start instead of 9:59.
     const ot = config.stages.overtime, sh = config.ui.stageHud;
-    const endless = r.overtime && r.stage >= config.stages.count; // counts up: it never ends
-    setColor(this.timeText, r.overtime ? sh.overtimeColor : '#ffffff').setText(endless ? formatTime(r.overtimeMs)
+    const endless = r.overtime && r.stage >= config.stages.count; // counts up: it never ends (nor while the bosses live)
+    setColor(this.timeText, r.overtime ? sh.overtimeColor : '#ffffff').setText(endless || r.overtimeBosses ? formatTime(r.overtimeMs)
       : formatTime((r.overtime ? ot.durationSec * 1000 - r.overtimeMs : config.run.durationSec * 1000 - r.stageMs) + 999));
     setColor(this.stageText, r.overtime ? sh.overtimeColor : sh.color)
-      .setText(endless ? 'Dogrywka bez końca' : r.overtime ? `Dogrywka, etap ${r.stage}/${config.stages.count}` : `Etap ${r.stage}/${config.stages.count}`);
+      .setText(endless ? 'Dogrywka bez końca' : r.overtimeBosses ? 'Dogrywka: pokonaj bossa'
+        : r.overtime ? `Dogrywka, etap ${r.stage}/${config.stages.count}` : `Etap ${r.stage}/${config.stages.count}`);
     this.killsText.setText(r.kills);
     this.coinText.setText(r.coinProtein);
     this.bCoinText.setText(r.bCoins);
