@@ -1,6 +1,9 @@
 import { config } from './config.js';
 import { gymUpgrades } from './data/gym.js';
 
+// Not Phaser.Math.Clamp: raport.html loads this file without Phaser.
+const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+
 // Run stats, always in this order: config, then gym, then in-run upgrades (applied later by LevelUpScene).
 // gym false: Wyzwanie dnia, everyone starts from config alone.
 function startingStats(gym) {
@@ -229,8 +232,8 @@ export function parseSave(d) {
   if (Array.isArray(d.unlocks)) s.unlocks = d.unlocks;
   if (isObject(d.daily) && typeof d.daily.day === 'string') s.daily = { day: d.daily.day, score: Number.isFinite(d.daily.score) ? d.daily.score : null };
   if (typeof d.muted === 'boolean') s.muted = d.muted;
-  for (const k of ['musicVolume', 'sfxVolume']) if (Number.isFinite(d[k])) s[k] = Phaser.Math.Clamp(d[k], 0, 1);
-  for (const k of ['uiScale', 'menuScale', 'cameraZoom']) if (Number.isFinite(d[k])) s[k] = Phaser.Math.Clamp(d[k], config.ui.settings[k].min, config.ui.settings[k].max);
+  for (const k of ['musicVolume', 'sfxVolume']) if (Number.isFinite(d[k])) s[k] = clamp(d[k], 0, 1);
+  for (const k of ['uiScale', 'menuScale', 'cameraZoom']) if (Number.isFinite(d[k])) s[k] = clamp(d[k], config.ui.settings[k].min, config.ui.settings[k].max);
   if (d.orientation === 'landscape') s.orientation = 'landscape';
   if (d.shareStats === false) s.shareStats = false; // anonymous run stats (systems/online.js), off in Konto
   if (Array.isArray(d.evolutions)) s.evolutions = d.evolutions.filter((id) => typeof id === 'string');
@@ -311,7 +314,7 @@ export function clearRunSave() {
 // Bought level of a gym upgrade, clamped so a hand-edited save cannot break the stats.
 export function gymLevel(up) {
   const level = Math.floor(Number(save.gym[up.id]));
-  return Number.isFinite(level) ? Phaser.Math.Clamp(level, 0, up.maxLevel) : 0;
+  return Number.isFinite(level) ? clamp(level, 0, up.maxLevel) : 0;
 }
 
 export const save = config.debug.resetSave ? freshSave() : loadSave();

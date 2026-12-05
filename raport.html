@@ -66,6 +66,10 @@
   </div>
 </main>
 
+<script>
+// A module that fails to load would leave "Łączenie z serwerem…" forever.
+addEventListener('error', (e) => { document.getElementById('status').textContent = `Strona nie wystartowała (${e.message}). Odśwież ją: Ctrl+F5.`; });
+</script>
 <script type="module">
 import { config } from './src/config.js';
 import { formatTime } from './src/state.js';
