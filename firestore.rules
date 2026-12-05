@@ -7,7 +7,8 @@ rules_version = '2';
 //   saves/{uid}   { data, updatedAt }             the player's progress, only theirs
 //   scores/{uid}  { nick, score, kills, map, stage, overtimeMs, cleared, difficulty, timeMs, at }
 //                 the player's best run: the leaderboard, readable by everyone
-//   runs/{auto}   one finished run, anonymous: balancing stats, written by the game, read only in the console
+//   runs/{auto}   one finished run, anonymous: balancing stats, written by the game, read only by admins (raport.html)
+//   admins/{uid}  the author's accounts that may read runs; added by hand in the console (any field), closed to pages
 //   daily/{day}_{uid} { uid, nick, day, done, score, kills, map, stage, cleared, timeMs, startedAt, at }
 //                 Wyzwanie dnia: one run a day per player, readable by everyone. Created at the start (done false), finished
 //                 once (done true); the day must be today in Polish time.
@@ -17,6 +18,7 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     // Same as nickError() in online.js: 3-16 letters (Polish too), digits or _.
     function validNick(n) { return n is string && n.matches('^[A-Za-z0-9_ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{3,16}$'); }
     function nickPath(n) { return /databases/$(database)/documents/nicks/$(n.lower()); }
@@ -61,7 +63,7 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
-    // Anyone may add a run (no account needed), nobody may read, change or delete one from the game. The checks keep
+    // Anyone may add a run (no account needed); only an admin may read them (the report), nobody may change or delete one. The checks keep
     // the entries small and in shape.
     function validRun(d) {
       return d.keys().hasOnly(['v', 'map', 'difficulty', 'plan', 'won', 'quit', 'cleared', 'stage', 'stagesCleared', 'overtimeMs',
@@ -78,6 +80,7 @@ service cloud.firestore {
 
     match /runs/{id} {
       allow create: if validRun(request.resource.data);
+      allow read: if isAdmin();
     }
 
     match /scores/{uid} {

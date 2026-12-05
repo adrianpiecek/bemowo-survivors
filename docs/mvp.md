@@ -1773,6 +1773,24 @@ Prośba autora: symulacja balansu, szczególnie etapu 2 i bossa ostatecznego; s�
 - **Co nowego:** wpis 113 „Duch Bemowa nie odpuszcza”.
 - **Nie sprawdzone:** prawdziwa gra człowieka (bot to tylko przybliżenie, szczególnie przy królu), losowy build u króla przy ostatecznych liczbach (nie doszedł), król przy dojściu przez portal w ok. 20. minucie rundy (próby były w 29.), inne mapy niż Jelonki, inne poziomy trudności niż 1, napis „Dogrywka: pokonaj bossa” w układzie poziomym, telefon.
 
+### 90. Raport rund dla autora (krok 114)
+
+Prośba autora: raporty z bazy danych w Firebase. Konsola Firebase pokazuje tylko pojedyncze dokumenty, więc gra dostaje własną stronę z raportem, bez płatnego planu.
+
+- **`raport.html`** (obok `index.html`, poza grą, bez linku z menu, `noindex`): logowanie przez Google albo e-mailem (to samo konto co w grze), potem pobiera rundy z kolekcji `runs` z wybranego okresu (`config.online.reportDays`, najwyżej `config.online.reportMax` rund, jeden odczyt dokumentu na rundę) i liczy wszystko w przeglądarce:
+  - kafelki: liczba rund, mapa zaliczona, przerwane, mediana czasu, średni poziom, ekran dotykowy, wyzwanie dnia, pierwsza runda gracza;
+  - gdzie kończą się rundy: ile doszło do każdego etapu, ile w nim skończyło (w dogrywce, przerwane), mediana czasu końca; ile rund pokonało ostatniego bossa z tych, które do niego doszły;
+  - wersje gry, mapy, poziomy trudności, plany treningowe: rundy, mapa zaliczona, średni etap, mediana czasu, średni poziom i wynik;
+  - bronie (wzięta, ewolucja, średni poziom, udział w obrażeniach rundy, średni etap, mapa zaliczona) i pasywki;
+  - 30 ostatnich rund.
+  - Filtry bez ponownego pobierania: wersja od, mapa, trudność, bez wyzwań dnia, bez przerwanych. Kolumny sortuje kliknięcie nagłówka.
+- **Dostęp** (`firestore.rules`): rundy czyta tylko konto, którego uid jest w kolekcji `admins` (dokument dodany ręcznie w konsoli, dowolne pole). Strony nie mogą jej czytać ani zmieniać. Konto spoza listy widzi swoje uid i instrukcję.
+- **`online.js`:** `fetchRuns(since, max)` i `initOnline({ sync: false })`: logowanie na stronie raportu nie synchronizuje postępu gry na tym urządzeniu. Wylogowanie na stronie raportu wylogowuje też grę w tej przeglądarce (to samo konto Firebase).
+- **Do zrobienia przez autora:** opublikować nowe reguły z `firestore.rules` w konsoli; w Firestore → Dane dodać kolekcję `admins` z dokumentem o ID swojego uid (strona pokaże je po zalogowaniu).
+- **Sprawdzone w przeglądarce:** strona łączy się z Firebase i pokazuje logowanie; raport na 400 zmyślonych rundach w kopii strony (bez bazy): wszystkie sekcje, filtr mapy, sortowanie, ekran 375 px bez przewijania w bok (tabele przewijają się same); gra po zmianie `online.js` się ładuje.
+- **Nie sprawdzone:** prawdziwe dane i reguły (nie logowałem się na konto autora), czas liczenia przy kilku tysiącach rund.
+- **Pominięte:** wykresy, eksport do CSV, raporty liczone po stronie serwera; wpis w Co nowego (strona nie jest dla graczy).
+
 Te decyzje pozwolą dodać wersję 2 bez przebudowy kodu.
 
 - **Sceny:** `BootScene` (ładowanie), `GameScene` (gra), `UIScene` (HUD jako osobna warstwa), `LevelUpScene` (karty), `GameOverScene`.

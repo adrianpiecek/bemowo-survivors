@@ -79,6 +79,7 @@ assets/audio/            (od kroku 19)
 docs/mvp.md
 firestore.rules          (od kroku 85) reguły bazy, wklejane w konsoli Firebase
 privacy.html             (od kroku 85) polityka prywatności
+raport.html              (od kroku 114) raport rund dla autora, czyta kolekcję runs (tylko konta z admins)
 ```
 
 Nowy plik tylko wtedy, gdy zadanie tego wymaga. Jedna scena na plik.

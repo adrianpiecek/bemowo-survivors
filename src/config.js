@@ -2,7 +2,7 @@ export const config = {
   // portrait (the default); landscape sizes are in `layouts`. Portrait on a phone taller than 9:16 grows up to maxHeight
   // instead of black bars (systems/layout.js gameHeight); resizeMs: how long the window stays still before it applies.
   game: { width: 720, height: 1280, maxHeight: 1600, resizeMs: 300, background: '#000000' },
-  version: 113, // the step number, shown in the menu's corner as v0.<version>; every step raises it
+  version: 114, // the step number, shown in the menu's corner as v0.<version>; every step raises it
   // critChance: share of hits that crit, critMult: a crit's damage multiplier (passives Goggins and Limp Bizkit add to them).
   // maxHp: 100 until step 72; lower so Gainer, Dokładka and the gym's HP matter more.
   // maxHp 80 -> 100 and invulnMs 500 -> 700 in step 107: playtest runs on the easiest level ended at 1:35 and 5:21.
@@ -427,7 +427,9 @@ export const config = {
       tiny: { scale: 0.6, speedMult: 1.2 }, // Bartek's size and hitbox, his speed; no healing pickups
       bossRush: { earlierSec: 60 }, // bosses in pairs (plans.pair) and earlierSec sooner
     } },
-  online: { sdk: 'https://www.gstatic.com/firebasejs/12.6.0', startDelayMs: 1500, uploadDelayMs: 3000, nickMin: 3, nickMax: 16 },
+  online: { sdk: 'https://www.gstatic.com/firebasejs/12.6.0', startDelayMs: 1500, uploadDelayMs: 3000, nickMin: 3, nickMax: 16,
+    // raport.html: the periods to pick (days) and at most this many runs fetched (one document read each)
+    reportDays: [7, 30, 90, 365], reportMax: 5000 },
   // Etapy: a map is `count` stages of run.durationSec each, all the boss slots in every one. Once the last slot's boss (and
   // every other boss) is dead, a portal stands portal.dist px from Bartek for portal.sec. Walking in starts the next stage
   // at once: the walkers on the map go, walker HP +hpPct and spawns +spawnPct per stage, bosses bossHpMult x per stage.

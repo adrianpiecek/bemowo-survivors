@@ -11,7 +11,8 @@ import { save, onSaveWrite, progressOf, replaceProgress } from '../state.js';
 //   saves/{uid}   { data, updatedAt }              the progress (state.js progressOf), only its owner's
 //   scores/{uid}  { nick, score, kills, map, stage, overtimeMs, cleared, difficulty, timeMs, at }
 //                 the player's best run for the leaderboard (Wyniki), readable by everyone
-//   runs/{auto}   one finished run, anonymous (no uid, no nick): balancing data, only written by the game
+//   runs/{auto}   one finished run, anonymous (no uid, no nick): balancing data, written by the game, read only by the
+//                 accounts in admins/{uid} (added by hand in the console) for the report page raport.html (fetchRuns)
 //   daily/{day}_{uid} { uid, nick, day, done, score, kills, map, stage, cleared, timeMs, startedAt, at }
 //                 Wyzwanie dnia: the player's one run of the day, readable by everyone. Written at the start (done false,
 //                 score 0), so a closed tab still uses the day up, and once more at the end (done true, the numbers)
@@ -23,6 +24,7 @@ const o = config.online;
 const SYNC_KEY = 'bemowo-survivors-sync'; // this device's last sync: { uid, at (the cloud save's stamp), dirty (changed since) }
 let A = null, F = null, auth = null, db = null; // the Auth and Firestore SDK modules, this app's auth and database
 let adopting = false, uploadTimer = null, writes = 0;
+let syncSave = true; // false on raport.html: signing in there leaves the game's progress alone
 
 const listeners = new Set();
 export function onOnlineChange(fn) {
@@ -46,7 +48,8 @@ export function nickError(nick) {
   return '';
 }
 
-export async function initOnline() {
+export async function initOnline({ sync = true } = {}) {
+  syncSave = sync;
   if (online.state === 'loading' || online.state === 'ready') return;
   if (config.debug.offline) {
     Object.assign(online, { state: 'error', error: 'Tryb offline (debug).' });
@@ -92,7 +95,7 @@ async function userChanged(user) {
     online.nick = profile.exists() ? profile.data().nick : null;
     online.best = best.exists() ? best.data().score : 0;
     changed();
-    await syncOnLogin();
+    if (syncSave) await syncOnLogin();
   } catch {
     online.sync = 'error';
     changed();
@@ -340,6 +343,14 @@ export async function fetchLeaderboard(count) {
   const rows = snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
   const mine = online.user && online.best > 0 ? await rankOf(online.best) : null;
   return { rows, mine };
+}
+
+// The author's report (raport.html): every run sent since `since` (a Date), newest first, at most `max`. Only an account
+// listed in admins/{uid} may read runs (firestore.rules); anyone else gets permission-denied. Throws without a connection.
+export async function fetchRuns(since, max) {
+  if (online.state !== 'ready') throw new Error('offline');
+  const q = F.query(F.collection(db, 'runs'), F.where('at', '>=', F.Timestamp.fromDate(since)), F.orderBy('at', 'desc'), F.limit(max));
+  return (await F.getDocs(q)).docs.map((d) => ({ ...d.data(), at: d.data().at?.toDate() ?? null }));
 }
 
 // Anonymous run stats for balancing: every finished run, signed in or not, unless the player turned them off in Konto

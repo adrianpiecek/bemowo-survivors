@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Raport rund – Bemowo Survivors</title>
+  <link rel="icon" type="image/png" href="./assets/bartki/bartek.png">
+  <style>
+    body { margin: 0; background: #121212; color: #e0e0e0; font: 15px/1.5 "Trebuchet MS", Arial, sans-serif; }
+    main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+    h1 { color: #ffc400; font-size: 26px; margin: 0 0 4px; }
+    h2 { color: #ffc400; font-size: 19px; margin: 28px 0 6px; }
+    p.note { color: #9e9e9e; margin: 4px 0 10px; }
+    button, select, input { font: inherit; background: #1e1e1e; color: #e0e0e0; border: 1px solid #444; border-radius: 6px; padding: 6px 10px; }
+    button { cursor: pointer; background: #2a2a2a; }
+    button:hover { border-color: #ffc400; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+    .bar label { display: flex; gap: 6px; align-items: center; color: #bdbdbd; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+    .card { background: #1e1e1e; border-radius: 8px; padding: 10px 12px; }
+    .card b { display: block; font-size: 22px; color: #fff; }
+    .card span { color: #9e9e9e; font-size: 13px; }
+    .wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { padding: 5px 8px; border-bottom: 1px solid #2c2c2c; text-align: right; white-space: nowrap; }
+    th { color: #bdbdbd; font-weight: normal; cursor: pointer; user-select: none; }
+    th:first-child, td:first-child { text-align: left; }
+    tr:hover td { background: #1a1a1a; }
+    .meter { display: inline-block; height: 8px; background: #ffc400; border-radius: 4px; vertical-align: middle; margin-left: 6px; }
+    .err { color: #ef9a9a; }
+    code { background: #2a2a2a; padding: 1px 5px; border-radius: 4px; }
+    #login input { width: 220px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Raport rund</h1>
+  <p class="note">Anonimowe statystyki rund z gry (kolekcja <code>runs</code>). Strona tylko do odczytu, widoczna dla kont z listy <code>admins</code>.</p>
+
+  <div id="status" class="note">Łączenie z serwerem…</div>
+
+  <div id="login" hidden>
+    <div class="bar">
+      <button id="google">Zaloguj przez Google</button>
+    </div>
+    <form id="emailForm" class="bar">
+      <input id="email" type="email" placeholder="E-mail" autocomplete="username" required>
+      <input id="password" type="password" placeholder="Hasło" autocomplete="current-password" required>
+      <button type="submit">Zaloguj</button>
+    </form>
+  </div>
+
+  <div id="report" hidden>
+    <div class="bar">
+      <label>Okres <select id="days"></select></label>
+      <label>Wersja od <select id="version"></select></label>
+      <label>Mapa <select id="map"></select></label>
+      <label>Trudność <select id="difficulty"></select></label>
+      <label><input id="noDaily" type="checkbox"> bez wyzwań dnia</label>
+      <label><input id="noQuit" type="checkbox"> bez przerwanych</label>
+      <button id="reload">Odśwież</button>
+      <button id="logout">Wyloguj</button>
+    </div>
+    <div id="out"></div>
+  </div>
+</main>
+
+<script type="module">
+import { config } from './src/config.js';
+import { formatTime } from './src/state.js';
+import { weapons } from './src/data/weapons.js';
+import { passives } from './src/data/passives.js';
+import { maps } from './src/data/maps.js';
+import { plans } from './src/data/plans.js';
+import { online, onOnlineChange, initOnline, signInGoogle, signInEmail, signOut, fetchRuns } from './src/systems/online.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const names = {};
+for (const w of weapons) { names[w.id] = w.name; if (w.evolution) names[w.evolution.id] = w.evolution.name; }
+for (const p of passives) names[p.id] = p.name;
+const mapName = (id) => maps.find((m) => m.id === id)?.name ?? id;
+const planName = (id) => (id ? plans.find((p) => p.id === id)?.name ?? id : 'brak');
+
+let all = [], loadedDays = null, loading = false;
+
+// ---- login and fetching ----
+function render() {
+  const signedIn = !!online.user;
+  $('login').hidden = online.state !== 'ready' || signedIn;
+  $('report').hidden = !signedIn;
+  if (online.state === 'error') $('status').textContent = online.error;
+  else if (online.state !== 'ready') $('status').textContent = 'Łączenie z serwerem…';
+  else if (!signedIn) $('status').textContent = 'Zaloguj się kontem autora.';
+  else if (loadedDays === null && !loading) load();
+}
+
+async function load() {
+  loading = true;
+  const days = Number($('days').value);
+  $('status').textContent = `Pobieranie rund z ${days} dni…`;
+  try {
+    all = await fetchRuns(new Date(Date.now() - days * 86400000), config.online.reportMax);
+    loadedDays = days;
+    $('status').textContent = `Pobrano ${all.length} rund z ${days} dni` + (all.length >= config.online.reportMax ? ` (limit ${config.online.reportMax}, starsze pominięte).` : '.');
+    fillFilters();
+    show();
+  } catch (e) {
+    const denied = e.code === 'permission-denied';
+    $('status').innerHTML = denied
+      ? `<span class="err">To konto nie ma dostępu.</span> W konsoli Firebase → Firestore Database → Dane dodaj kolekcję <code>admins</code> z dokumentem o ID <code>${esc(online.user.uid)}</code> (dowolne pole, np. <code>rola: "autor"</code>), opublikuj nowe reguły z <code>firestore.rules</code> i kliknij Odśwież.`
+      : `<span class="err">Nie udało się pobrać rund: ${esc(e.code ?? e.message)}</span>`;
+    $('out').innerHTML = '';
+  }
+  loading = false;
+}
+
+// ---- filters ----
+function options(sel, list, keep) {
+  const prev = sel.value;
+  sel.innerHTML = list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  if (keep && list.some(([v]) => String(v) === prev)) sel.value = prev;
+}
+$('days').innerHTML = config.online.reportDays.map((d) => `<option value="${d}">${d} dni</option>`).join('');
+$('days').value = String(config.online.reportDays[1] ?? config.online.reportDays[0]);
+
+function fillFilters() {
+  const uniq = (f) => [...new Set(all.map(f))].sort((a, b) => a - b || String(a).localeCompare(String(b)));
+  options($('version'), [['', 'wszystkie'], ...uniq((r) => r.v).map((v) => [v, 'v0.' + v])], true);
+  options($('map'), [['', 'wszystkie'], ...uniq((r) => r.map).map((m) => [m, mapName(m)])], true);
+  options($('difficulty'), [['', 'wszystkie'], ...uniq((r) => r.difficulty).map((d) => [d, String(d)])], true);
+}
+
+function filtered() {
+  const v = $('version').value, m = $('map').value, d = $('difficulty').value;
+  return all.filter((r) => (!v || r.v >= Number(v)) && (!m || r.map === m) && (!d || r.difficulty === Number(d))
+    && !($('noDaily').checked && r.daily) && !($('noQuit').checked && r.quit));
+}
+
+// ---- numbers ----
+const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '–');
+const avg = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
+const median = (xs) => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const time = (ms) => formatTime(ms);
+const one = (n) => (Math.round(n * 10) / 10).toLocaleString('pl-PL');
+
+// One row of the usual summary for a group of runs.
+const summary = (rs) => [rs.length, pct(rs.filter((r) => r.cleared).length, rs.length), one(avg(rs.map((r) => r.stage))),
+  time(median(rs.map((r) => r.timeMs))), one(avg(rs.map((r) => r.level))), Math.round(avg(rs.map((r) => r.score))).toLocaleString('pl-PL')];
+const summaryHead = ['Rundy', 'Mapa zaliczona', 'Śr. etap', 'Mediana czasu', 'Śr. poziom', 'Śr. wynik'];
+
+function groupBy(rs, key) {
+  const m = new Map();
+  for (const r of rs) { const k = key(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
+  return [...m];
+}
+
+// A table; numbers sort by clicking the header. rows: arrays of cells (strings or numbers), meter: column index to draw a bar for.
+let tableId = 0;
+function table(head, rows, meter = -1) {
+  const id = 't' + tableId++, max = meter >= 0 ? Math.max(1, ...rows.map((r) => parseFloat(r[meter]) || 0)) : 1;
+  const cell = (c, i) => `<td>${esc(c)}${i === meter ? `<span class="meter" style="width:${Math.round(((parseFloat(c) || 0) / max) * 60)}px"></span>` : ''}</td>`;
+  return `<div class="wrap"><table id="${id}"><thead><tr>${head.map((h, i) => `<th data-i="${i}">${esc(h)}</th>`).join('')}</tr></thead>`
+    + `<tbody>${rows.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+document.addEventListener('click', (e) => {
+  const th = e.target.closest('th');
+  if (!th) return;
+  const tb = th.closest('table').tBodies[0], i = Number(th.dataset.i), dir = th.dataset.dir === 'desc' ? 1 : -1;
+  th.dataset.dir = dir === -1 ? 'desc' : 'asc';
+  const val = (tr) => { const t = tr.cells[i].textContent.replace(/\s/g, '').replace(',', '.'); const n = parseFloat(t); return Number.isNaN(n) ? t : n; };
+  [...tb.rows].sort((a, b) => { const x = val(a), y = val(b); return (x > y ? 1 : x < y ? -1 : 0) * dir; }).forEach((tr) => tb.appendChild(tr));
+});
+
+function show() {
+  tableId = 0;
+  const rs = filtered(), n = rs.length, cleared = rs.filter((r) => r.cleared).length;
+  if (!n) { $('out').innerHTML = '<p class="note">Brak rund dla tych filtrów.</p>'; return; }
+  const card = (v, t) => `<div class="card"><b>${esc(v)}</b><span>${esc(t)}</span></div>`;
+  let h = `<div class="cards">${[
+    card(n, 'rund'), card(pct(cleared, n), 'mapa zaliczona'), card(pct(rs.filter((r) => r.quit).length, n), 'przerwane'),
+    card(time(median(rs.map((r) => r.timeMs))), 'mediana czasu'), card(one(avg(rs.map((r) => r.level))), 'średni poziom'),
+    card(pct(rs.filter((r) => r.touch).length, n), 'ekran dotykowy'), card(pct(rs.filter((r) => r.daily).length, n), 'wyzwanie dnia'),
+    card(pct(rs.filter((r) => r.runsPlayed <= 1).length, n), 'pierwsza runda gracza'),
+  ].join('')}</div>`;
+
+  // Where runs end: a run's stage is the one it ended in (cleared: the map is done).
+  const stages = config.stages.count, rows = [];
+  for (let s = 1; s <= stages; s++) {
+    const reached = rs.filter((r) => r.stage >= s), ended = rs.filter((r) => r.stage === s && !r.cleared);
+    rows.push([`Etap ${s}`, reached.length, pct(reached.length, n), ended.length, ended.filter((r) => r.overtimeMs > 0).length,
+      ended.filter((r) => r.quit).length, time(median(ended.map((r) => r.timeMs)))]);
+  }
+  rows.push(['Mapa zaliczona', cleared, pct(cleared, n), '', '', '', time(median(rs.filter((r) => r.cleared).map((r) => r.timeMs)))]);
+  const atLast = rs.filter((r) => r.stage >= stages).length;
+  h += `<h2>Gdzie kończą się rundy</h2><p class="note">Ostatni boss (etap ${stages}): pokonany w ${cleared} z ${atLast} rund, które do niego doszły (${pct(cleared, atLast)}).</p>`
+    + table(['', 'Doszło', '% rund', 'Skończyło tu', 'w dogrywce', 'przerwane', 'Mediana czasu końca'], rows, 2);
+
+  const groups = (title, key, label) => {
+    const g = groupBy(rs, key).sort((a, b) => (typeof a[0] === 'number' ? b[0] - a[0] : b[1].length - a[1].length));
+    return `<h2>${title}</h2>` + table(['', ...summaryHead], g.map(([k, list]) => [label(k), ...summary(list)]), 1);
+  };
+  h += groups('Wersje gry', (r) => r.v, (v) => 'v0.' + v);
+  h += groups('Mapy', (r) => r.map, mapName);
+  h += groups('Poziomy trudności', (r) => r.difficulty, (d) => 'Trudność ' + d);
+  h += groups('Plany treningowe', (r) => r.plan ?? '', planName);
+
+  // Weapons: how often taken, how far they get, and their share of the run's damage.
+  const wm = new Map();
+  for (const r of rs) {
+    const total = r.weapons.reduce((s, w) => s + (w.damage ?? 0), 0);
+    for (const w of r.weapons) {
+      const e = wm.get(w.id) ?? { runs: [], evolved: 0, levels: [], shares: [] };
+      e.runs.push(r); e.levels.push(w.level); if (w.evolved) e.evolved++;
+      if (total > 0) e.shares.push((w.damage ?? 0) / total);
+      wm.set(w.id, e);
+    }
+  }
+  h += `<h2>Bronie</h2><p class="note">„Mapa zaliczona” przy broni: odsetek rund z tą bronią, w których mapa padła (całość: ${pct(cleared, n)}). Udział: średnia część obrażeń rundy zadana tą bronią.</p>`
+    + table(['Broń', 'Wzięta', '% rund', 'Ewolucja', 'Śr. poziom', 'Udział w obrażeniach', 'Śr. etap', 'Mapa zaliczona'],
+      [...wm].sort((a, b) => b[1].runs.length - a[1].runs.length).map(([id, e]) => [names[id] ?? id, e.runs.length, pct(e.runs.length, n),
+        pct(e.evolved, e.runs.length), one(avg(e.levels)), Math.round(avg(e.shares) * 100) + '%', one(avg(e.runs.map((r) => r.stage))),
+        pct(e.runs.filter((r) => r.cleared).length, e.runs.length)]), 2);
+
+  const pm = new Map();
+  for (const r of rs) for (const p of r.passives) { const e = pm.get(p.id) ?? { runs: [], levels: [] }; e.runs.push(r); e.levels.push(p.level); pm.set(p.id, e); }
+  h += '<h2>Pasywki</h2>' + table(['Pasywka', 'Wzięta', '% rund', 'Śr. poziom', 'Śr. etap', 'Mapa zaliczona'],
+    [...pm].sort((a, b) => b[1].runs.length - a[1].runs.length).map(([id, e]) => [names[id] ?? id, e.runs.length, pct(e.runs.length, n),
+      one(avg(e.levels)), one(avg(e.runs.map((r) => r.stage))), pct(e.runs.filter((r) => r.cleared).length, e.runs.length)]), 2);
+
+  const fmtDate = (d) => (d ? d.toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–');
+  h += '<h2>Ostatnie rundy</h2>' + table(['Kiedy', 'Wersja', 'Mapa', 'Trudność', 'Etap', 'Koniec', 'Czas', 'Poziom', 'Zabici', 'Wynik', 'Bronie'],
+    rs.slice(0, 30).map((r) => [fmtDate(r.at), 'v0.' + r.v, mapName(r.map), r.difficulty, r.stage,
+      r.cleared ? 'mapa zaliczona' : r.quit ? 'przerwana' : r.overtimeMs > 0 ? 'śmierć w dogrywce' : 'śmierć',
+      time(r.timeMs), r.level, r.kills, r.score, r.weapons.map((w) => (names[w.id] ?? w.id) + ' ' + w.level).join(', ')]));
+  $('out').innerHTML = h;
+}
+
+// ---- wiring ----
+const signIn = async (fn) => { const err = await fn(); if (err) $('status').innerHTML = `<span class="err">${esc(err)}</span>`; };
+$('google').onclick = () => signIn(signInGoogle);
+$('emailForm').onsubmit = (e) => { e.preventDefault(); signIn(() => signInEmail($('email').value, $('password').value)); };
+$('logout').onclick = () => { all = []; loadedDays = null; $('out').innerHTML = ''; signOut(); };
+$('reload').onclick = () => load();
+$('days').onchange = () => load();
+for (const id of ['version', 'map', 'difficulty', 'noDaily', 'noQuit']) $(id).onchange = () => show();
+onOnlineChange(render);
+initOnline({ sync: false }); // signing in here must not touch the game's progress on this device
+render();
+</script>
+</body>
+</html>
